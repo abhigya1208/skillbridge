@@ -4,15 +4,14 @@ import java.time.*;
 import java.util.*;
 import java.util.concurrent.Semaphore;
 import org.springframework.http.HttpStatus;
-import org.springframework.scheduling.annotation.*;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 
 @Service
-@EnableScheduling
 class GuidanceService {
-    record Preview(String analysisId, GuidanceFacts facts) {}
+    record Preview(String analysisId, GuidanceFacts facts, boolean configured) {}
     private record Entry(String owner, GuidanceFacts facts, Instant expires) {}
 
     // A short-lived reference lets us reuse exactly what the student reviewed, without
@@ -32,7 +31,7 @@ class GuidanceService {
             if (previews.size() >= 256) previews.remove(previews.keySet().iterator().next());
             previews.put(id,new Entry(student,facts,Instant.now().plusSeconds(900)));
         }
-        return new Preview(id,facts);
+        return new Preview(id,facts,gemini.configured());
     }
 
     @Scheduled(fixedDelay=60000)

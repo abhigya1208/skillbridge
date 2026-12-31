@@ -43,7 +43,7 @@ class ResumeController {
     @GetMapping("/employer/resumes")
     List<?> external(Principal user) {
         return db.queryForList("""
-            SELECT r.id,r.filename,r.created_at AS createdAt,j.title AS jobTitle FROM resumes r
+            SELECT r.id,r.filename,r.created_at AS createdAt,r.job_id AS jobId,j.title AS jobTitle FROM resumes r
             LEFT JOIN jobs j ON r.job_id=j.id WHERE r.owner_id=? AND r.kind='direct' ORDER BY r.created_at DESC
             """,user.getName());
     }
@@ -64,6 +64,8 @@ class ResumeController {
         var doc = files.find(id,user.getName());
         var name = ContentDisposition.attachment().filename(doc.filename(),StandardCharsets.UTF_8).build();
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_OCTET_STREAM)
+            .cacheControl(CacheControl.noStore())
+            .header("X-Content-Type-Options","nosniff")
             .header(HttpHeaders.CONTENT_DISPOSITION,name.toString())
             .body(new FileSystemResource(doc.path()));
     }

@@ -6,6 +6,6 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     proxy: { '/api': process.env.SKILLBRIDGE_API || 'http://127.0.0.1:8080' },
-    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/server/data/**', '**/backend/**'] },
+    fs: { deny: ['.env', '.env.*', '*.{crt,pem,key,ini,properties,p12,jks}', '**/.git/**', '**/server/data/**', '**/backend/**', '**/resumes/**'] },
   },
 });

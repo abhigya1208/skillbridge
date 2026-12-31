@@ -18,7 +18,7 @@ class JobController {
     record Vacancy(@NotBlank @Size(max=100) String title, @NotBlank @Size(max=100) String company,
                    @NotBlank @Size(max=100) String location,
                    @NotNull @Pattern(regexp="Internship|Full-time|Part-time|Contract") String type,
-                   @NotEmpty @Size(max=12) List<@NotBlank @Size(max=50) String> skills,
+                   @NotEmpty @Size(max=12) List<@NotBlank @Size(max=50) @Pattern(regexp="[^,\\p{Cntrl}]+") String> skills,
                    @NotBlank @Size(max=5000) String description) {
         String skillsText() {
             String value = String.join(", ",skills.stream().map(String::strip).distinct().toList());
@@ -29,7 +29,7 @@ class JobController {
 
     private List<Map<String,Object>> jobs(String criteria, Object... params) {
         var rows = db.queryForList("""
-            SELECT id,title,company,location,employment_type AS type,skills,description,status,sample
+            SELECT id,title,company,location,employment_type AS type,skills,description,status
             FROM jobs WHERE
             """ + criteria + " ORDER BY created_at DESC",params);
         for (var row : rows) row.put("skills",row.get("skills").toString().split(", *"));
@@ -37,7 +37,7 @@ class JobController {
     }
 
     @GetMapping("/jobs")
-    List<?> open() { return jobs("status='OPEN'"); }
+    List<?> open() { return jobs("status='OPEN' AND sample=FALSE"); }
 
     @GetMapping("/employer/jobs")
     List<?> mine(Principal user) { return jobs("employer_id=? AND status<>'DELETED'",user.getName()); }

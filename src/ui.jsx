@@ -27,11 +27,11 @@ export function Field({ label, children, hint, full = false }) {
   return <label className={`field${full ? ' full-field' : ''}`}><span className="field-label">{label}</span>{children}{hint && <span className="field-hint">{hint}</span>}</label>;
 }
 
-export function FilePicker({ files, onFiles, multiple = false, allowDocx = false }) {
+export function FilePicker({ files, onFiles, multiple = false, allowDocx = false, disabled = false }) {
   const id = useId();
   const accept = allowDocx ? '.pdf,.docx' : '.pdf';
   return <div className="file-picker-wrap">
-    <label className="file-picker" htmlFor={id} onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); onFiles(Array.from(event.dataTransfer.files)); }}>
+    <label className="file-picker" htmlFor={id} onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); if (!disabled) onFiles(Array.from(event.dataTransfer.files)); }}>
       <input id={id} className="visually-hidden" type="file" accept={accept} multiple={multiple} onChange={event => { onFiles(Array.from(event.target.files)); event.target.value = ''; }}/>
       <span className="upload-icon"><Icon name="upload" size={22}/></span>
       <span><strong>Choose {multiple ? 'PDF files' : 'a CV file'}</strong> or drop {multiple ? 'them' : 'it'} here</span>

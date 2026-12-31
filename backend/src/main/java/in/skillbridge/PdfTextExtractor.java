@@ -22,6 +22,14 @@ class PdfTextExtractor {
     private final Semaphore slots = new Semaphore(2);
 
     String extract(InputStream source, String filename) throws IOException {
+        return read(source,filename,false);
+    }
+
+    void validate(InputStream source,String filename) throws IOException {
+        read(source,filename,true);
+    }
+
+    private String read(InputStream source, String filename, boolean validateOnly) throws IOException {
         if (filename == null || !filename.toLowerCase(Locale.ROOT).endsWith(".pdf"))
             throw invalid("Analysis requires a PDF. You can still use DOCX files for applications.");
         if (!slots.tryAcquire())
@@ -32,7 +40,7 @@ class PdfTextExtractor {
             if (bytes.length>MAX_BYTES) throw invalid("Choose a PDF up to 8 MB.");
             if (!new String(bytes,0,Math.min(5,bytes.length),StandardCharsets.US_ASCII).equals("%PDF-"))
                 throw invalid("This file is not a valid PDF. Export your resume as a PDF and try again.");
-            return readInWorker(bytes);
+            return readInWorker(bytes,validateOnly);
         } finally {
             slots.release();
         }
@@ -40,15 +48,16 @@ class PdfTextExtractor {
 
     // A stuck PDF parser cannot be reliably stopped by interrupting a request thread.
     // Bound the worker heap and lifetime. Only pipes carry the PDF and its text.
-    private String readInWorker(byte[] bytes) throws IOException {
+    private String readInWorker(byte[] bytes, boolean validateOnly) throws IOException {
         String java = Path.of(System.getProperty("java.home"),"bin","java").toString();
         String path = System.getProperty("surefire.test.class.path",System.getProperty("java.class.path"));
         List<String> command = new ArrayList<>(List.of(java,"-Xmx128m","-XX:+UseSerialGC","-Djava.awt.headless=true"));
         if (path.endsWith(".jar") && !path.contains(File.pathSeparator)) command.addAll(List.of("-jar",path));
         else command.addAll(List.of("-cp",path,SkillBridge.class.getName()));
-        command.add("--extract-pdf");
+        command.add(validateOnly ? "--validate-pdf" : "--extract-pdf");
         var builder = new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD);
-        builder.environment().keySet().removeIf(k -> k.startsWith("DB_") || k.startsWith("SPRING_") || k.equalsIgnoreCase("GEMINI_API_KEY"));
+        builder.environment().keySet().removeIf(k -> !Set.of("SYSTEMROOT","WINDIR","PATH","TEMP","TMP","HOME","USERPROFILE",
+            "LOCALAPPDATA","LANG","FONTCONFIG_PATH").contains(k.toUpperCase(Locale.ROOT)));
         var child = builder.start();
         var task = new FutureTask<String>(() -> {
             try (var out = child.getOutputStream()) { out.write(bytes); }
@@ -63,6 +72,7 @@ class PdfTextExtractor {
             if (child.exitValue()==TOO_LONG) throw invalid("Choose a resume with up to 20 pages and 100,000 characters.");
             if (child.exitValue()!=0) throw invalid("The PDF is damaged or unsupported. Export a new PDF and try again.");
             String text = task.get(2,TimeUnit.SECONDS).strip();
+            if (validateOnly) return "";
             long letters = text.codePoints().filter(Character::isLetter).count();
             if (letters < 2 || letters * 8 < text.length() || text.chars().filter(c->c==0xfffd).count()>letters/4)
                 throw invalid("No readable text found. Upload a PDF with selectable text instead of a scan.");
@@ -82,7 +92,7 @@ class PdfTextExtractor {
         return new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT,message);
     }
 
-    static void runWorker() {
+    static void runWorker(boolean validateOnly) {
         PrintStream output = System.out;
         System.setOut(new PrintStream(OutputStream.nullOutputStream()));
         try (var source = new RandomAccessReadBuffer(System.in);
@@ -90,7 +100,14 @@ class PdfTextExtractor {
             if (document.isEncrypted() || !document.getCurrentAccessPermission().canExtractContent()) {
                 System.exit(LOCKED);
             }
+            if (document.getNumberOfPages()==0) System.exit(INVALID);
             if (document.getNumberOfPages()>MAX_PAGES) System.exit(TOO_LONG);
+            if (validateOnly) {
+                var catalog = document.getDocumentCatalog();
+                var names = catalog.getNames();
+                if (names!=null && (names.getEmbeddedFiles()!=null || names.getJavaScript()!=null)) System.exit(INVALID);
+                return;
+            }
             var stripper = new PDFTextStripper();
             stripper.setSortByPosition(true);
             String text = stripper.getText(document);

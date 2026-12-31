@@ -4,6 +4,7 @@ import { Field, Icon, JobCard, Message, PortalHeading } from './ui';
 import { Candidate } from './Candidate';
 import { Vacancies } from './Vacancies';
 import { Applications, Resumes } from './Records';
+import { Screening } from './Screening.jsx';
 
 const studentFields = [['college','College',150],['course','Course'],['branch','Branch'],['graduationYear','Graduation year',4],['phone','Phone number',30],['skills','Skills',400]];
 const employerFields = [['company','Company name'],['designation','Designation'],['industry','Industry'],['location','Location'],['website','Company website',240]];
@@ -83,7 +84,7 @@ export function Dashboard({ employer, user, login, initialJob, jobs, loadJobs, r
   const request = useRef(0);
   const [data,setData] = useState(null);
   const [error,setError] = useState('');
-  const tabs = employer ? ['Overview','Vacancies','Applicants','Resumes','My profile']
+  const tabs = employer ? ['Overview','Vacancies','Applicants','Resumes','Screening','My profile']
     : ['Overview','Vacancies','My applications','My resumes','Resume analysis','My profile'];
 
   async function load() {
@@ -112,7 +113,7 @@ export function Dashboard({ employer, user, login, initialJob, jobs, loadJobs, r
 
   function selectTab(label) {
     setTab(label);
-    if (['Applicants','Resumes','My applications','Overview'].includes(label)) refresh();
+    if (['Applicants','Resumes','Screening','My applications','Overview','Vacancies'].includes(label)) refresh();
     if (!employer && ['Overview','Vacancies','Resume analysis'].includes(label)) loadJobs();
   }
 
@@ -138,10 +139,12 @@ export function Dashboard({ employer, user, login, initialJob, jobs, loadJobs, r
     {data && <>
       {tab==='Overview' && <Overview {...props} jobs={jobs} setTab={selectTab}/>}
       {tab==='Vacancies' && (employer ? <Vacancies {...props}/> : <div className="job-grid">
+        {!jobs.length && <p className="empty-state">No vacancies are open right now.</p>}
         {jobs.map((job,index)=><JobCard key={job.id} job={job} index={index} onApply={()=>setTab('Resume analysis')}/>)}
       </div>)}
       {['Applicants','My applications'].includes(tab) && <Applications {...props}/>}
       {['Resumes','My resumes'].includes(tab) && <Resumes {...props}/>}
+      {employer && tab==='Screening' && <Screening {...props}/>}
       {tab==='My profile' && <Profile {...props} rename={rename}/>}
     </>}
   </main>;

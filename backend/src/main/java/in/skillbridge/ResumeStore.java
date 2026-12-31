@@ -4,6 +4,7 @@ import java.io.*;
 import java.nio.file.*;
 import java.util.*;
 import java.util.zip.ZipFile;
+import javax.xml.stream.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -16,10 +17,12 @@ import org.springframework.web.server.ResponseStatusException;
 class ResumeStore {
     private final Path root;
     private final JdbcTemplate db;
+    private final PdfTextExtractor pdfReader;
 
-    ResumeStore(@Value("${app.storage}") String folder,JdbcTemplate db) throws IOException {
+    ResumeStore(@Value("${app.storage}") String folder,JdbcTemplate db,PdfTextExtractor pdfReader) throws IOException {
         root = Files.createDirectories(Path.of(folder).toAbsolutePath().normalize());
         this.db = db;
+        this.pdfReader = pdfReader;
     }
 
     // The opaque storage key is always generated here. Original filenames are for display only.
@@ -28,7 +31,7 @@ class ResumeStore {
         name = name.substring(name.lastIndexOf('/')+1).strip();
         String lower = name.toLowerCase(Locale.ROOT);
         boolean pdf = lower.endsWith(".pdf");
-        if (file.isEmpty() || name.length()>220 || name.chars().anyMatch(Character::isISOControl)
+        if (file.isEmpty() || file.getSize()>8L*1024*1024 || name.length()>220 || name.chars().anyMatch(Character::isISOControl)
             || !(pdf || (personal && lower.endsWith(".docx"))))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,personal ? "Choose a PDF or DOCX resume." : "Choose a PDF resume.");
 
@@ -39,20 +42,42 @@ class ResumeStore {
             file.transferTo(filePath);
             if (pdf) {
                 try (var input = Files.newInputStream(filePath)) {
-                    if (!Arrays.equals(input.readNBytes(5), new byte[]{37,80,68,70,45})) throw new IOException();
+                    pdfReader.validate(input,name);
                 }
             } else {
-                try (var zip = new ZipFile(filePath.toFile())) {
-                    if (zip.getEntry("word/document.xml")==null || zip.getEntry("[Content_Types].xml")==null) throw new IOException();
-                }
+                validateDocx(filePath);
             }
-        } catch (IOException | IllegalArgumentException ex) {
+        } catch (IOException | IllegalArgumentException | XMLStreamException ex) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Could not save the resume. Check the file and its format.");
         }
 
         db.update("INSERT INTO resumes(id,owner_id,filename,size_bytes,kind,job_id) VALUES (?,?,?,?,?,?)",
             id,owner,name,file.getSize(),personal ? "personal" : "direct",jobId);
         return id;
+    }
+
+    private void validateDocx(Path path) throws IOException, XMLStreamException {
+        try (var zip = new ZipFile(path.toFile())) {
+            var document = zip.getEntry("word/document.xml");
+            if (document==null || zip.getEntry("[Content_Types].xml")==null || zip.size()>1000 ||
+                document.getSize()>8L*1024*1024 || zip.stream().anyMatch(entry -> {
+                    String name = entry.getName().toLowerCase(Locale.ROOT);
+                    return name.contains("vbaproject") || name.startsWith("word/embeddings/") || name.contains("../");
+                })) throw new IOException();
+            var factory = XMLInputFactory.newFactory();
+            factory.setProperty(XMLInputFactory.SUPPORT_DTD,false);
+            factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES,false);
+            try (var in = zip.getInputStream(document)) {
+                var xml = factory.createXMLStreamReader(in);
+                try {
+                    if (xml.nextTag()!=XMLStreamConstants.START_ELEMENT || !"document".equals(xml.getLocalName())
+                        || !Set.of("http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+                                   "http://purl.oclc.org/ooxml/wordprocessingml/main").contains(Objects.toString(xml.getNamespaceURI(),"")))
+                        throw new IOException();
+                    while (xml.hasNext()) xml.next();
+                } finally { xml.close(); }
+            }
+        }
     }
 
     String requirePersonal(String id,String owner) {
@@ -104,7 +129,7 @@ class ResumeStore {
                   SELECT 1 FROM applications a JOIN jobs j ON j.id=a.job_id
                   WHERE a.resume_id=r.id AND j.employer_id=?))
             """, (rs,n) -> new Download(root.resolve(rs.getString("id")),rs.getString("filename")),id,owner,owner);
-        if (files.isEmpty() || !Files.isRegularFile(files.getFirst().path()))
+        if (files.isEmpty() || !Files.isRegularFile(files.getFirst().path(),LinkOption.NOFOLLOW_LINKS))
             throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Resume not found.");
         return files.getFirst();
     }

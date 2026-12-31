@@ -66,7 +66,7 @@ export function Resumes({ data, employer, refresh }) {
     const issue = validFiles(next,!employer,employer);
     setError(issue);
     setMessage('');
-    if (!issue) setFiles(next);
+    setFiles(issue ? [] : next);
   }
 
   async function upload(event) {
@@ -74,19 +74,27 @@ export function Resumes({ data, employer, refresh }) {
     setBusy(true);
     setError('');
     setMessage('');
-    let completed = 0;
+    const failed = [];
+    let firstError = '';
     try {
       for (const file of files) {
-        const body = fileForm(file, employer ? {jobId} : {replaceId:replace?.id});
-        await api(employer ? '/employer/resumes' : '/student/resumes',{method:'POST',body});
-        completed++;
+        try {
+          const body = fileForm(file, employer ? {jobId} : {replaceId:replace?.id});
+          await api(employer ? '/employer/resumes' : '/student/resumes',{method:'POST',body});
+        } catch (err) {
+          firstError ||= file.name + ' · ' + err.message;
+          failed.push(file);
+        }
       }
-      setMessage(replace ? 'Resume replaced.' : completed + (completed===1 ? ' resume uploaded.' : ' resumes uploaded.'));
-      setReplace(null);
-    } catch (err) { setError((completed ? completed + ' uploaded. ' : '') + err.message); }
-    finally {
-      setFiles(files.slice(completed));
+      const completed = files.length - failed.length;
+      if (failed.length) setError((employer ? completed + ' uploaded, ' + failed.length + ' failed. ' : '') + firstError);
+      else {
+        setMessage(replace ? 'Resume replaced.' : completed + (completed===1 ? ' resume uploaded.' : ' resumes uploaded.'));
+        setReplace(null);
+      }
+      setFiles(failed);
       if (completed) await refresh();
+    } finally {
       setBusy(false);
     }
   }
@@ -107,15 +115,15 @@ export function Resumes({ data, employer, refresh }) {
 
   return <div className="resume-layout">
     <form className="panel form-panel" onSubmit={upload}>
-      <section className="form-section">
+      <fieldset className="form-section" disabled={busy}>
         <h2>{employer ? 'Upload resumes' : replace ? 'Replace resume' : 'Upload a resume'}</h2>
-        <p className="muted">{employer ? 'Select one or more PDF resumes for direct upload.' : replace ? 'Replacing ' + replace.filename : 'Save a CV here to reuse it when you apply.'}</p>
+        <p className="muted">{employer ? 'Upload one or more PDFs, then open Screening to compare them with a vacancy.' : replace ? 'Replacing ' + replace.filename : 'Save a CV here to reuse it when you apply.'}</p>
         {employer && <Field label="Associate with a vacancy" hint="Optional"><select value={jobId} onChange={e=>setJobId(e.target.value)}>
           <option value="">General upload</option>
           {data.jobs.map(item => <option key={item.id} value={item.id}>{item.title} · {item.company}</option>)}
         </select></Field>}
-        <FilePicker files={files} onFiles={choose} multiple={employer} allowDocx={!employer}/>
-      </section>
+        <FilePicker files={files} onFiles={choose} multiple={employer} allowDocx={!employer} disabled={busy}/>
+      </fieldset>
       <Message error={error} success={message}/>
       <div className="actions">
         <button className="primary-button" disabled={busy || !files.length}>{busy ? 'Uploading…' : employer ? 'Upload resumes' : replace ? 'Replace resume' : 'Upload resume'} <Icon name="upload" size={17}/></button>

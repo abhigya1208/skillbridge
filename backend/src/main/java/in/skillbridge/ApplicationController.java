@@ -22,7 +22,7 @@ class ApplicationController {
     Map<String,String> apply(Principal student,@RequestParam String jobId,@RequestParam(required=false) String resumeId,
                              @RequestParam(required=false) MultipartFile file) {
         String owner = student.getName();
-        var available = db.queryForList("SELECT id FROM jobs WHERE id=? AND status='OPEN' FOR SHARE",String.class,jobId);
+        var available = db.queryForList("SELECT id FROM jobs WHERE id=? AND status='OPEN' AND sample=FALSE FOR SHARE",String.class,jobId);
         if (available.isEmpty()) throw new ResponseStatusException(HttpStatus.CONFLICT,"This vacancy is no longer available.");
         if (db.queryForObject("SELECT COUNT(*) FROM applications WHERE student_id=? AND job_id=?",Integer.class,owner,jobId)>0)
             throw new ResponseStatusException(HttpStatus.CONFLICT,"You have already applied to this vacancy.");
@@ -38,7 +38,7 @@ class ApplicationController {
     @GetMapping("/student/applications")
     List<?> submitted(Principal user) {
         return db.queryForList("""
-            SELECT a.id,j.id AS jobId,j.title AS jobTitle,j.company,j.status AS jobStatus,a.status,
+            SELECT a.id,j.id AS jobId,j.title AS jobTitle,j.company,IF(j.sample,'CLOSED',j.status) AS jobStatus,a.status,
                    a.created_at AS createdAt,r.filename,r.id AS resumeId
             FROM applications a JOIN jobs j ON j.id=a.job_id JOIN resumes r ON r.id=a.resume_id
             WHERE a.student_id=? ORDER BY a.created_at DESC

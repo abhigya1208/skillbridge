@@ -1,99 +1,230 @@
-# SkillBridge AI V04
+# SkillBridge AI
 
-SkillBridge AI connects students with industry opportunities. V04 adds optional Google Gemini career guidance to the existing PDF analysis and skill matching workflow.
+**Bridging Student Skills with Industry Opportunities**
+B.Tech final-year project · V06 · Local development and presentation
+
+Students can compare a PDF resume with a vacancy or a pasted description, save CVs and track applications. Employers can publish vacancies, manage applications, import PDFs, screen resumes and review shortlists. The Spring Boot service calculates all matches. Optional Google Gemini guidance is separate.
+
+[Final verification report](V06-REPORT.md) · [Student portal](http://127.0.0.1:5173/#/candidate) · [Employer portal](http://127.0.0.1:5173/#/employer)
 
 ## Start on the configured Windows computer
 
-From this directory, run `npm run dev`. The launcher starts the local MySQL instance if needed, builds Spring Boot, then starts Vite. Open the address Vite prints, normally [http://127.0.0.1:5173](http://127.0.0.1:5173). Use Ctrl+C in the terminal to stop the app. MySQL keeps running locally.
+Open the project folder containing `package.json` and `backend` in VS Code. Select **Terminal → New Terminal** and use PowerShell. If the website is already running, open the link below. Stop the running services before reinstalling dependencies or starting a second copy.
 
-If Vite is already running separately, use `npm run backend` for the API on port 8080. To serve a compiled frontend and backend together, stop the development server and run `npm start`. Open [http://127.0.0.1:4173](http://127.0.0.1:4173). Use one Spring process per database at a time.
+```powershell
+npm.cmd ci
+npm.cmd run dev
+```
 
-The local Java, Maven and MySQL installations are under `%LOCALAPPDATA%\SkillBridgeAI`. The launcher reads the database connection from `local.properties` there. MySQL listens on 127.0.0.1 port 3317. Keep the database and configuration files private and outside the repository.
+The first command installs the versions in `package-lock.json`. Run it on a fresh checkout and after dependency changes. For later starts, use just `npm.cmd run dev`. One terminal is enough. Wait for Vite to print the address.
 
-## Set up another computer
+| Service | Local address |
+| --- | --- |
+| Website | [http://127.0.0.1:5173](http://127.0.0.1:5173) |
+| Student portal | [http://127.0.0.1:5173/#/candidate](http://127.0.0.1:5173/#/candidate) |
+| Employer portal | [http://127.0.0.1:5173/#/employer](http://127.0.0.1:5173/#/employer) |
+| Spring Boot | http://127.0.0.1:8080 |
+| Public API check | [http://127.0.0.1:8080/api/jobs](http://127.0.0.1:8080/api/jobs) |
+| MySQL on this computer | `127.0.0.1:3317`, database `skillbridge` |
+| Typical new MySQL installation | `127.0.0.1:3306`, database `skillbridge` |
 
-Install Node.js 22.12+ or 24, JDK 21, Maven 3.9+ and MySQL 8.4. Make `java` and `mvn` available in the terminal. Start MySQL and run the following SQL as a database administrator, replacing the example password with a locally generated value.
+The launcher recognizes the existing local setup under `%LOCALAPPDATA%\SkillBridgeAI`. It starts the configured MySQL instance if needed, reads `local.properties` outside Git, builds and tests Spring Boot, then starts Vite. The portable JDK and Maven there are optional on other computers. Vite proxies `/api` to Spring Boot. Use one browser hostname consistently for session cookies.
+
+## First setup on another computer
+
+### 1. Install prerequisites
+
+Use VS Code with its integrated terminal, Git, Node.js 24 LTS or 22.12+, npm, a full JDK 21, Apache Maven 3.9+ and MySQL Community Server 8.4 with the MySQL client. Set `JAVA_HOME` to the JDK directory. Put Java, Maven, Node and MySQL on `PATH`. Restart VS Code after editing environment variables. The first installation needs network access for npm and Maven dependencies.
+
+```powershell
+git --version
+node --version
+npm.cmd --version
+java -version
+javac -version
+mvn.cmd -version
+mysql --version
+```
+
+Maven should report Java 21. On macOS or Linux, omit the `.cmd` suffixes. The examples below use Windows PowerShell.
+
+### 2. Get the source
+
+Use the checkout containing V06. If cloning after the team shares this version, run the following once.
+
+```powershell
+git clone https://github.com/abhigya1208/skillbridge.git
+cd skillbridge
+code .
+```
+
+In the terminal at the repository root, confirm `package.json` shows version `0.6.0`. Install dependencies.
+
+```powershell
+npm.cmd ci
+```
+
+### 3. Create a private database
+
+Start MySQL using Windows **Services** or the MySQL installer. Connect as an administrator. Adjust the port if needed.
+
+```powershell
+mysql --host=127.0.0.1 --port=3306 --user=root --password
+```
+
+Enter the administrator password at the prompt. On a new installation, run these statements once. MySQL displays a generated password for the new account. Keep it in a private password manager. See the [MySQL CREATE USER reference](https://dev.mysql.com/doc/refman/8.4/en/create-user.html).
 
 ```sql
 CREATE DATABASE skillbridge CHARACTER SET utf8mb4;
-CREATE USER 'skillbridge'@'localhost' IDENTIFIED BY 'replace-with-local-password';
+CREATE USER 'skillbridge'@'localhost' IDENTIFIED BY RANDOM PASSWORD;
 GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, REFERENCES, INDEX
   ON skillbridge.* TO 'skillbridge'@'localhost';
+EXIT;
 ```
 
-Set `DB_PASSWORD` in the terminal environment to the password you chose. Optional variables include `DB_USER` (default `skillbridge`), `DB_URL` (default `jdbc:mysql://127.0.0.1:3306/skillbridge?connectionTimeZone=UTC`) and `RESUME_DIR` (default `~/.skillbridge/resumes`). Point storage outside the web project. Then run
+For an existing V02–V04 database, back it up first and reuse the existing account. Spring runs `schema.sql` and `skills.sql` on startup. These create missing tables and populate the skill dictionary. V06 adds `direct_shortlists`. No sample vacancies or demo accounts are created. Earlier sample listings are excluded from new applications and matching. Existing application history is preserved.
 
-```sh
-npm ci
-npm run dev
+### 4. Configure the backend terminal
+
+Set these variables in the PowerShell terminal that will start the backend. The password prompt keeps the value out of command history. Repeat for a new terminal or configure equivalent private user environment variables outside the project.
+
+```powershell
+$env:DB_URL = 'jdbc:mysql://127.0.0.1:3306/skillbridge?connectionTimeZone=UTC'
+$env:DB_USER = 'skillbridge'
+$env:DB_PASSWORD = [System.Net.NetworkCredential]::new('', (Read-Host 'MySQL application password' -AsSecureString)).Password
+$env:RESUME_DIR = Join-Path $HOME '.skillbridge\resumes'
 ```
 
-Spring runs the initial schema and sample data scripts in `backend/src/main/resources` on startup. The first Maven build needs an internet connection. Database credentials and uploaded files belong outside Git. The V01 local JSON service is retired. Its files, if present, have no verified account ownership and are left untouched.
+| Variable | Purpose |
+| --- | --- |
+| `DB_PASSWORD` | Required for the new database account. The configured Windows computer already has a private configuration. |
+| `DB_URL`, `DB_USER` | Default to the local database on 3306 and the user `skillbridge`. Setting `DB_URL` overrides automatic selection of the portable Windows database. |
+| `RESUME_DIR` | Optional private, writable storage. The default is `.skillbridge/resumes` in your home directory. Keep it outside the checkout and public folders. |
+| `PORT` | Optional Spring port. Defaults to 8080 in development or 4173 for `npm start`. |
+| `SKILLBRIDGE_API` | Optional Vite proxy target for separate terminals. The default is `http://127.0.0.1:8080`. |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | Optional server-side guidance settings. No key is needed for applications or matching. |
 
-## Try both roles
+The launcher reads the process environment. A project `.env` file is unnecessary. Never put passwords, API keys or resumes in Git. No manual JWT secret is required for local use.
 
-- **Public pages** include the landing page, About Us, open vacancies and one-time PDF analysis. **Apply Now** retains the selected vacancy while the student logs in or registers.
-- **Login / Sign Up** offers Student and Employer registration. Each email belongs to one role. Use two different emails and separate browser profiles or a private window for a simultaneous demo.
-- **Employers** can edit their personal and company profiles, publish and manage vacancies, download applicant CVs, update application statuses and upload one or multiple external PDFs. Closing a vacancy removes it from public listings. Deleting it also removes it from the management list and preserves its applications.
-- **Students** can edit personal and academic details, save and manage PDF or DOCX resumes, apply once per vacancy and track the employer's decision. Replacing or removing a saved resume preserves the submitted version for each application. Files are limited to 8 MB each.
-- The three V01 sample vacancies belong to demo employers without login credentials. Students can try applying, but no recruiter monitors those jobs. Publish a new vacancy with an employer account to demonstrate both sides.
+### 5. Start the project
 
-## Analyze a resume
+**One terminal** runs the API and React development server together.
 
-Open **Candidate** or the student dashboard's **Resume analysis** tab. Choose an open vacancy or paste an external job description, then select a PDF and click **Generate analysis**. Signed-in students can also select their own saved PDF. Analysis does not submit an application, change a profile or share results with employers.
+```powershell
+npm.cmd run dev
+```
 
-The Spring Boot server uses Apache PDFBox to extract selectable text. It identifies the name and email near the top and uses headings to group education, experience and projects. These fields are best-effort. Unusual headings, multi-column layouts and nonstandard fonts may affect extraction. Scans require a text layer. Password-protected PDFs and unreadable files produce an error. DOCX remains available for storage and applications.
+**Two terminals** let you restart Spring Boot or Vite independently. Use this option if one service is already running. Both start in the project root.
 
-Each analysis processes one file. The PDF reader runs in a separate Java process with a 128 MB heap and a 12-second deadline. Input is limited to 8 MB, 20 pages and 100,000 extracted characters. Up to two readers run at once. The server does not save one-time uploads, parsed text or results in the application database or resume library.
+Terminal 1 uses the variables from step 4. The launcher runs Maven tests, packages the JAR and starts Spring Boot on port 8080.
 
-### How the percentage works
+```powershell
+npm.cmd run backend
+```
 
-The same MySQL dictionary matches technical and soft skills in both texts. Aliases such as JS and JavaScript count as one skill. Longer labels take precedence over overlapping matches. The parser skips common phrases that mark skills as optional or unnecessary. A listing's explicit required skills always count, even when a custom skill is outside the dictionary. Manual descriptions use recognized skills in the description.
+Terminal 2 runs the React frontend on port 5173.
 
-**Job match = 100 × number of distinct matching skills ÷ number of distinct required skills**, rounded to two decimal places. Four matches out of six give 66.67%. Repeated mentions and extra skills cannot raise or lower the score. When no requirements are recognized, the percentage is unavailable. The score measures mentions, without evaluating proficiency, qualifications or years of experience. Spring Boot calculates the complete match before any optional guidance request.
+```powershell
+npm.cmd run frontend
+```
 
-### Analysis API
+Open [SkillBridge AI](http://127.0.0.1:5173). A response of `[]` from [/api/jobs](http://127.0.0.1:8080/api/jobs) means the connection works and no open vacancies exist. Use the address printed by Vite if it chose another port.
 
-| Method and route | Resume input | Access |
-| --- | --- | --- |
-| `POST /api/analysis` | `file` containing one PDF | Guest or signed in |
-| `POST /api/student/analysis` | `resumeId` for an active personal PDF | Student JWT and ownership check |
+For a local presentation with the frontend packaged into Spring Boot, first stop the development services. In the configured backend terminal, run `npm.cmd start` and open [http://127.0.0.1:4173](http://127.0.0.1:4173). This uses the same database. It is a local build.
 
-Send multipart form data with either `jobId` or `description` (up to 5,000 characters). The response contains `candidate` with detected fields and `match` with extracted, required, matching, missing, additional and soft skills. The numeric `matchPercentage` is null when the job has no recognizable requirements.
+If you prefer direct Maven commands on a standard installation with the variables set, the two backend commands are
 
-## Optional career guidance
+```powershell
+mvn.cmd -f backend/pom.xml clean package
+java -jar backend/target/skillbridge.jar --server.port=8080
+```
 
-1. Create a key using [Google's Gemini API key guide](https://ai.google.dev/gemini-api/docs/api-key). On Windows, open **Edit environment variables for your account** and add a user variable named `GEMINI_API_KEY`. Keep its value outside project files, frontend variables, commands and Git. The default model is [Gemini 3.1 Flash-Lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite). Set `GEMINI_MODEL` only to select another model supporting structured output.
-2. Restart the backend from a fresh terminal. Use `npm run dev` for both services or `npm run backend` with a separately running frontend. A missing key only affects optional guidance.
-3. Sign in as a student and analyze a PDF against a vacancy or a manual description. Include a job title for more targeted suggestions. At least one shareable job requirement is needed. Expand **Review what Google Gemini will receive** and optionally include the detected background labels. Check the consent box and select **Get career guidance**. Gemini usage is subject to your Google account's terms, quota and pricing.
+### 6. Stop and restart
 
-Spring prepares a short summary from the role, matching skills, missing skills, other skills and selected education, work and project labels. It excludes the PDF, raw resume sections, contact fields, full job description, account identifiers and match percentage. Background labels are approximate and off by default. Review job titles and skill labels for sensitive details before sharing. Nothing is sent to Google by **Generate analysis**.
+Press **Ctrl+C** in the running terminal. With two terminals, stop each service separately. Confirm termination if the Windows shell asks. The local MySQL service can stay running. To restart, rerun the chosen start command in the configured terminal. Changes to Java, server environment variables or SQL require a backend restart. Vite reloads React edits automatically.
 
-For student analyses, the optional `guidance` field contains an `analysisId` and the preview `facts`. Manual descriptions can include a `title`. Spring holds up to 256 account-bound previews in memory. Each expires after 15 minutes, a successful request or a restart. No new MySQL tables or guidance history are needed.
+## Demonstration workflow
 
-The student-only `POST /api/student/guidance` accepts JSON with `analysisId`, `consent` (required and true) and `includeBackground` (defaults to false). It returns `feedback`, `roadmap`, `careers` and `interview`. Roadmap steps prioritize detected gaps or deepen matching skills when there are no gaps. Resources are search phrases. Guidance is advisory and may contain mistakes. Review it before use.
+1. Register an **Employer** and complete the profile. Publish a vacancy with specific comma-separated skills, such as Java, SQL and Git.
+2. Use a separate browser profile or a private window for the **Student**. Use a different email. Tabs in the same browser profile share a session.
+3. Open **Resume analysis**, select the vacancy and a text-based PDF, then choose **Generate analysis**. Try **External description** to compare a different role. A guest can also analyze one PDF.
+4. Choose **Submit application** while signed in. **My applications** shows the current status. Replacing or removing a saved CV preserves the version already submitted.
+5. Open the employer's **Applicants** tab to download the CV. Use **Resumes** to upload additional PDFs for the vacancy. General uploads can be included explicitly.
+6. Open **Screening**, select a vacancy and run the comparison. Review matches, missing skills, rank, average and frequent gaps. Shortlisting an application updates the student's status. A direct upload has a separate shortlist decision for each vacancy. Further decisions are available under **Applicants**.
+7. Check the student status, then close, reopen or delete the vacancy. Deleting a vacancy preserves prior applications.
 
-Requests have a 30-second provider timeout, a 30-second cooldown per student and a four-request concurrency limit. A provider error, rate limit or invalid response leaves the original results visible. Wait before retrying and confirm the sharing choice again. Run a new analysis if the preview expires.
+## Analysis and privacy
 
-## Project structure
+**Job match = 100 × distinct matching skills ÷ distinct required skills**, rounded to two decimal places. Four of six gives 66.67%. Aliases such as JS and JavaScript count once. Extra skills do not change the score. When no requirements are recognized the score is unavailable. The score measures skill mentions. Review proficiency separately.
 
-- `src/` contains the React screens, shared controls, API client and Tailwind/CSS styles. The original hash routes `#/`, `#/candidate` and `#/employer` remain available.
-- `backend/` contains the Spring Boot API, Spring Security configuration, JDBC queries and MySQL schema. V03 adds `skills` and `skill_aliases` to the existing seven tables. The startup scripts create and seed them without rebuilding existing records. The dictionary lives in `backend/src/main/resources/skills.sql`.
-- `scripts/start.mjs` launches the local services. Vite proxies `/api` to Spring Boot. The packaged JAR serves the compiled frontend directly.
+Spring Boot and PDFBox parse one document per isolated Java worker. Each file is limited to 8 MB and each PDF to 20 pages. Text extraction supports up to 100,000 characters. Workers have a 128 MB heap, a 12-second deadline and two shared slots. Scans need a text layer. DOCX is supported for student storage and applications. DOCX and unreadable PDFs require manual review during screening. Names and section detection are best-effort.
 
-Passwords use BCrypt. Access JWTs last 15 minutes and stay in tab memory. The server rotates an HttpOnly refresh cookie within a seven-day session and stores its hash. Logging out revokes the session. School and company information is editable. The email used to sign in is fixed. Private file downloads require a matching owner or an application to the requesting employer's vacancy.
+Screening processes groups of up to five files per request. Equal percentages share a rank. The average uses only numeric matches, including genuine zeroes. The five most frequent missing skills use the same scored set. Screening results are recalculated on demand. Only human decisions change statuses. General uploads and applications are scoped to the employer who owns them.
+
+## Activate Gemini later
+
+Use [Google AI Studio](https://aistudio.google.com/apikey) to create a key. Follow [Google's API key guidance](https://ai.google.dev/gemini-api/docs/api-key). Stop Spring Boot and set the following variable in the backend terminal.
+
+```powershell
+$env:GEMINI_API_KEY = [System.Net.NetworkCredential]::new('', (Read-Host 'Gemini API key' -AsSecureString)).Password
+```
+
+Restart using `npm.cmd run backend` if Vite is separate, or `npm.cmd run dev` for both. For a persistent setting use Windows **Edit environment variables for your account**, add `GEMINI_API_KEY` and reopen VS Code. Never use a `VITE_` prefix. No source change is needed. The default is [Gemini 3.1 Flash-Lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite). An optional `GEMINI_MODEL` must support structured output.
+
+Sign in as a student and run a new analysis. Review the proposed role and skill lists, optionally include background labels, then consent to share them with Google Gemini. The PDF, raw resume sections, full job description, contact fields and match percentage are excluded. Review free-text job titles and skill labels for sensitive content. The account-bound preview expires after 15 minutes, a successful request or a restart. Guidance is advisory and may contain errors. Usage depends on Google's terms, quotas and pricing.
+
+Without a key, the results page explains why AI guidance is unavailable. Provider errors, invalid replies and timeouts leave the calculated match available. No fallback advice is fabricated.
 
 ## Run the tests
 
-Run `mvn -f backend/pom.xml test` for Java parsing, skill matching and Gemini tests. A loopback HTTP server simulates Gemini success, errors, timeouts and unsafe responses. No API key is needed. The API integration test covers one-time and saved analysis, guidance access, consent, invalid inputs, ownership, application history and the V02 account workflows.
+```powershell
+npm.cmd run build
+npm.cmd audit
+mvn.cmd -f backend/pom.xml test
+```
 
-Use a separate MySQL database and file directory. The test creates disposable accounts and records and never resets a database. Build the JAR with `npm run build` followed by `mvn -f backend/pom.xml clean package` when the app is stopped. Run it on port 18081 with the test database variables, then run `npm run test:api` in a second terminal.
+The Java tests exercise matching, parsing, privacy, structured responses and provider failures with a local HTTP test server. They require no Gemini key. On the configured Windows machine, `npm.cmd run backend` also runs these tests with the bundled JDK and Maven.
 
-On the configured computer, the following PowerShell commands use the dedicated test database and the existing JAR. MySQL must be running.
+**API tests create accounts, private files and application records. Use a separate test database and directory.** The test client is fixed to `http://127.0.0.1:18081/api`. Stop any other Spring process using the same build directory first.
+
+On this computer, the existing private test configuration uses MySQL on 3317. Start MySQL first. Use a new PowerShell terminal without `DB_URL` or `GEMINI_API_KEY` overrides.
 
 ```powershell
 $root = Join-Path $env:LOCALAPPDATA 'SkillBridgeAI'
-& "$root\jdk21.0.13_1\bin\java.exe" -jar backend/target/skillbridge.jar "--spring.config.additional-location=file:$root\check.properties"
+$env:SPRING_CONFIG_ADDITIONAL_LOCATION = ([uri]"$root\check.properties").AbsoluteUri
+$env:PORT = '18081'
+npm.cmd run backend
 ```
 
-This is a local development build. Use demonstration data until deployment hardening and file scanning are in place.
+On another machine repeat steps 3 and 4 with the database and account named `skillbridge_check`, set `$env:RESUME_DIR = Join-Path $HOME '.skillbridge\check-resumes'` and `$env:PORT = '18081'`, then run `npm.cmd run backend`. In a second terminal run
+
+```powershell
+npm.cmd run test:api
+```
+
+Stop the test server and close its terminal before starting the normal app. The suite creates disposable records and does not reset the database.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| `npm.ps1` is blocked | Use `npm.cmd` in PowerShell. |
+| Java or Maven missing | Check `JAVA_HOME`, `PATH` and `mvn.cmd -version`. Reopen VS Code after changes. Use JDK 21. |
+| npm or Maven cannot download packages | Check internet or proxy access. Retry `npm.cmd ci` or the Maven command. Keep the lockfile. |
+| MySQL connection refused | Check the Windows service and port. Run `Test-NetConnection 127.0.0.1 -Port 3306` or use 3317 on the configured computer. |
+| Access denied or unknown database | Verify the schema, account grants and password using `mysql -h 127.0.0.1 -P 3306 -u skillbridge -p skillbridge`. Set the variables in the backend terminal. |
+| Port in use or JAR locked | Stop the previous Spring process before rebuilding. Check `Get-NetTCPConnection -State Listen -LocalPort 8080,5173`. For a different API port set `$env:PORT = '8081'` and, if Vite is separate, `$env:SKILLBRIDGE_API = 'http://127.0.0.1:8081'` in its terminal. |
+| Website opens but API fails | Check `/api/jobs` directly on 8080, wait for Spring startup and verify the Vite proxy. Use one hostname throughout. |
+| Cannot sign in | Check the selected role, email and cookies. Allow a minute after repeated attempts. Use separate browser profiles for different accounts. |
+| Upload or parsing rejected | Check size, format, page count, encryption and selectable text. Export a fresh PDF and retry. An inaccessible saved file can also indicate a changed `RESUME_DIR`. |
+| Gemini unavailable | Verify the backend environment, restart Spring, run a new match with recognizable requirements and review the provider quota. The app still supports screening and applications. |
+
+## Project structure
+
+- `src/` contains React screens, the API client, Tailwind CSS and local styling.
+- `backend/src/main/java/in/skillbridge/` contains Spring Security, JWT, controllers, private file handling, PDF parsing, matching and guidance.
+- `backend/src/main/resources/` contains the database schema, skill dictionary and Spring configuration.
+- `backend/src/test/` and `backend/test/workflows.mjs` contain Java and HTTP integration tests.
+- `scripts/start.mjs` starts the local services. `vite.config.js` routes API requests during development.
+
+Keep the app on loopback for the presentation. Public deployment needs the operational checks in the [verification report](V06-REPORT.md).

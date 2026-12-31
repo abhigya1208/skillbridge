@@ -62,7 +62,7 @@ class AnalysisController {
             if (text.isBlank() || text.length()>5000) throw bad("Enter a job description of up to 5,000 characters.");
             return new Requirements(text,"",title);
         }
-        var jobs = db.query("SELECT description,skills,title FROM jobs WHERE id=? AND status='OPEN'",
+        var jobs = db.query("SELECT description,skills,title FROM jobs WHERE id=? AND status='OPEN' AND sample=FALSE",
             (rs,row) -> new Requirements(rs.getString("description"),rs.getString("skills"),rs.getString("title")),id);
         if (jobs.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"This vacancy is no longer open.");
         return jobs.getFirst();

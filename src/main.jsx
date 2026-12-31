@@ -75,7 +75,7 @@ function Landing({ jobs, onApply }) {
       <div className="section-heading"><div><div className="eyebrow"><span className="eyebrow-line"/>OPPORTUNITIES</div><h2>Open vacancies</h2></div><span className="count-label">{jobs.length} {jobs.length === 1 ? 'vacancy' : 'vacancies'}</span></div>
       <p className="section-description">Explore available roles and apply with your CV.</p>
       <div className="job-grid">{jobs.map((job, index) => <JobCard key={job.id} job={job} index={index} onApply={onApply}/>)}</div>
-      {jobs.some(job => job.sample) && <p className="sample-note">Sample vacancies are for demonstration only.</p>}
+      {!jobs.length && <p className="empty-state">No vacancies are open right now. Check back when employers publish new roles.</p>}
     </section>
     <section className="about-section">
       <div className="about-intro"><span className="about-icon"><Icon name="people" size={22}/></span><div><div className="eyebrow">THE PROJECT TEAM</div><h2>About us</h2><p>Group 182 · B.Tech project</p></div></div>

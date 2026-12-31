@@ -57,8 +57,12 @@ class GeminiClient {
         this.timeout = timeout;
     }
 
+    boolean configured() {
+        return endpoint!=null && !key.isEmpty() && key.matches("[!-~]+");
+    }
+
     JsonNode generate(GuidanceFacts facts) {
-        if (endpoint==null || key.isEmpty() || !key.matches("[!-~]+")) throw configuration();
+        if (!configured()) throw configuration();
         var config = Map.of("responseMimeType","application/json","responseJsonSchema",GuidanceResponse.SCHEMA,
                             "maxOutputTokens",4096);
         var content = Map.of("role","user","parts",List.of(Map.of("text",json.writeValueAsString(facts))));

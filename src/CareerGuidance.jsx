@@ -86,6 +86,10 @@ export function CareerGuidance({ preview, onLogin }) {
     <button type="button" className="secondary-button" onClick={onLogin}>Student login</button>
   </section>;
   if (!preview) return null;
+  if (!preview.configured) return <section className="guidance">
+    <h3>Career guidance</h3>
+    <p className="muted">AI guidance is unavailable until Gemini is configured on the server. Your resume analysis and job match are ready above.</p>
+  </section>;
   const { role, matchedSkills, missingSkills, otherSkills, background } = preview.facts;
   const optional = Object.entries(background);
   return <section className="guidance" aria-label="Career guidance">

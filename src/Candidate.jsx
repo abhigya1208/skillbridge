@@ -16,6 +16,7 @@ export function Candidate({ jobs, initialJob, user, login, data, refresh }) {
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [fileError, setFileError] = useState('');
   useEffect(() => { if (!jobId && jobs.length) setJobId(jobs[0].id); }, [jobs, jobId]);
   const job = jobs.find(item => item.id === jobId);
   const saved = data?.resumes.find(item => item.id === resumeId);
@@ -33,9 +34,11 @@ export function Candidate({ jobs, initialJob, user, login, data, refresh }) {
 
   function chooseFiles(next, existing = false) {
     const issue = validFiles(next, true, false);
-    setError(issue);
+    setFileError(issue);
+    setError('');
     if (issue) {
       request.current?.abort();
+      setFiles([]);
       setAnalyzing(false);
       setAnalysis(null);
       return;
@@ -83,7 +86,8 @@ export function Candidate({ jobs, initialJob, user, login, data, refresh }) {
       <form className="panel form-panel" onSubmit={submit}>
         <section className="form-section"><h2>Job details</h2><p className="muted">Select where the job description comes from.</p>
           <div className="segmented" aria-label="Job description source"><button type="button" className={mode === 'site' ? 'selected' : ''} onClick={() => { setMode('site'); setError(''); }}>Website vacancy</button><button type="button" className={mode === 'external' ? 'selected' : ''} onClick={() => { setMode('external'); setError(''); }}>External description</button></div>
-          {mode === 'site' ? <Field label="Available vacancy"><select value={jobId} onChange={event => setJobId(event.target.value)} required><option value="" disabled>Select a vacancy</option>{jobs.map(item => <option key={item.id} value={item.id}>{item.title} · {item.company}</option>)}</select></Field> :
+          {mode === 'site' && !jobs.length && <p className="muted">No vacancies are open. Choose External description to analyze your resume.</p>}
+          {mode === 'site' ? <Field label="Available vacancy"><select value={job ? jobId : ''} disabled={busy || !jobs.length} onChange={event => setJobId(event.target.value)} required><option value="" disabled>Select a vacancy</option>{jobs.map(item => <option key={item.id} value={item.id}>{item.title} · {item.company}</option>)}</select></Field> :
             <div className="field-stack"><Field label="Job title"><input value={externalTitle} onChange={event => setExternalTitle(event.target.value)} placeholder="e.g. Junior Data Analyst" maxLength={100}/></Field><Field label="Job description"><textarea value={externalDescription} onChange={event => setExternalDescription(event.target.value)} placeholder="Paste the external job description here" rows="6" maxLength={5000}/></Field></div>}
         </section>
         {mode==='site' && user && <section className="form-section">
@@ -92,7 +96,7 @@ export function Candidate({ jobs, initialJob, user, login, data, refresh }) {
         <section className="form-section"><h2>Upload your CV</h2>
           <p className="muted">Choose a PDF with selectable text for analysis. Applications also accept DOCX files.</p>
           {data?.resumes.length > 0 && <Field label="Resume">
-            <select value={resumeId} onChange={event => { setResumeId(event.target.value); setFiles([]); setError(''); }}>
+            <select value={resumeId} onChange={event => { setResumeId(event.target.value); setFiles([]); setError(''); setFileError(''); }}>
               <option value="">Upload a new CV</option>
               {data.resumes.map(item => <option key={item.id} value={item.id}>{item.filename}</option>)}
             </select>
@@ -100,11 +104,11 @@ export function Candidate({ jobs, initialJob, user, login, data, refresh }) {
           {!saved && <FilePicker files={files} onFiles={chooseFiles} allowDocx/>}
           <p className="sample-note">Analysis reads the PDF on the server without saving a new copy or submitting an application.</p>
         </section>
-        {error && <p className="notice error" role="alert">{error}</p>}
-        {submitted && <Message success={job?.sample ? 'Sample application saved in My applications.' : 'Application submitted for ' + job?.title + '.'}/>}
+        {(fileError || error) && <p className="notice error" role="alert">{fileError || error}</p>}
+        {submitted && <Message success={'Application submitted for ' + job?.title + '.'}/>}
         <div className="actions">
-          <button className="primary-button" type="button" disabled={analyzing || busy} onClick={generate}>{analyzing ? 'Analyzing resume…' : 'Generate analysis'} <Icon name="arrow" size={17}/></button>
-          {mode === 'site' && <button className="secondary-button" disabled={busy || analyzing || alreadyApplied || submitted} type="submit">
+          <button className="primary-button" type="button" disabled={analyzing || busy || (mode==='site' && !job)} onClick={generate}>{analyzing ? 'Analyzing resume…' : 'Generate analysis'} <Icon name="arrow" size={17}/></button>
+          {mode === 'site' && <button className="secondary-button" disabled={!job || busy || analyzing || alreadyApplied || submitted} type="submit">
             {!user ? 'Log in to apply' : submitted || alreadyApplied ? 'Applied' : busy ? 'Submitting…' : 'Submit application'}
           </button>}
         </div>
@@ -113,8 +117,8 @@ export function Candidate({ jobs, initialJob, user, login, data, refresh }) {
           onLogin={user ? null : () => login('STUDENT')}/>}
       </form>
       <aside className="panel summary-panel"><div className="summary-icon"><Icon name="briefcase" size={21}/></div><h2>{mode === 'site' ? 'Vacancy details' : 'External job'}</h2>
-        {mode === 'site' && job ? <><h3>{job.title}</h3><p className="summary-company">{job.company}</p><div className="job-meta"><span><Icon name="pin" size={15}/>{job.location}</span><span className="meta-dot">·</span><span>{job.type}</span></div><p className="summary-description">{job.description}</p>{job.sample && <p className="sample-note">Sample vacancy. Applications are saved for demonstration only.</p>}<h4>Skills mentioned</h4><div className="skill-list">{job.skills.map(skill => <span className="skill" key={skill}>{skill}</span>)}</div></> :
-          <p className="muted">{mode==='site' ? 'This vacancy is unavailable. Choose another open vacancy.' : 'Paste the job description, including its required skills. You can analyze the match without submitting an application.'}</p>}
+        {mode === 'site' && job ? <><h3>{job.title}</h3><p className="summary-company">{job.company}</p><div className="job-meta"><span><Icon name="pin" size={15}/>{job.location}</span><span className="meta-dot">·</span><span>{job.type}</span></div><p className="summary-description">{job.description}</p><h4>Skills mentioned</h4><div className="skill-list">{job.skills.map(skill => <span className="skill" key={skill}>{skill}</span>)}</div></> :
+          <p className="muted">{mode==='site' ? 'No vacancy selected. You can still analyze a CV using an external description. Choose another open vacancy.' : 'Paste the job description, including its required skills. You can analyze the match without submitting an application.'}</p>}
       </aside>
   </div>;
 }

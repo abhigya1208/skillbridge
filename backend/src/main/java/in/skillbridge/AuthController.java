@@ -7,9 +7,11 @@ import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.time.*;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.*;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.*;
@@ -26,6 +28,16 @@ class AuthController {
     private final PasswordEncoder passwords;
     private final SecureRandom random = new SecureRandom();
     private final String dummyHash;
+    private final Map<String,Integer> attempts = new ConcurrentHashMap<>();
+
+    // Local, single-server limit on expensive BCrypt operations. Ignore client-supplied IP headers.
+    @Scheduled(fixedRate=60000)
+    void clearAttempts() { attempts.clear(); }
+
+    private void limit(HttpServletRequest request) {
+        if (attempts.merge(request.getRemoteAddr(),1,Integer::sum)>30)
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"Too many sign-in attempts. Please wait a minute.");
+    }
 
     AuthController(JdbcTemplate db, JwtEncoder tokens, PasswordEncoder passwords) {
         this.db = db;
@@ -46,6 +58,7 @@ class AuthController {
     @PostMapping("/register")
     @Transactional
     Map<String,Object> register(@Valid @RequestBody Credentials form, HttpServletRequest request, HttpServletResponse response) {
+        limit(request);
         boolean student = form.role().equals("STUDENT");
         if (form.name()==null || form.name().isBlank() || (!student && (form.company()==null || form.company().isBlank())))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter your name and required profile details.");
@@ -66,6 +79,7 @@ class AuthController {
     @PostMapping("/login")
     @Transactional
     Map<String,Object> login(@Valid @RequestBody Credentials form, HttpServletRequest request, HttpServletResponse response) {
+        limit(request);
         var accounts = db.queryForList("SELECT id,password_hash,role FROM users WHERE email=? AND password_hash IS NOT NULL",
             form.email().toLowerCase(Locale.ROOT));
         Map<String,Object> account = accounts.isEmpty() ? Map.of() : accounts.getFirst();

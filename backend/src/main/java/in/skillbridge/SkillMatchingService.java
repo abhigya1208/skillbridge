@@ -3,6 +3,7 @@ package in.skillbridge;
 import java.math.*;
 import java.text.Normalizer;
 import java.util.*;
+import java.util.function.Function;
 import java.util.regex.*;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
@@ -17,6 +18,11 @@ class SkillMatchingService {
     SkillMatchingService(SkillRepository skills) { this.skills = skills; }
 
     Match match(String resume, String description, String listedSkills) {
+        return forJob(description,listedSkills).apply(resume);
+    }
+
+    // Compile the same requirements once per screening batch.
+    Function<String,Match> forJob(String description, String listedSkills) {
         var terms = new Dictionary(skills.dictionary());
         var required = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
         // Employer-entered requirements take priority, including new names outside the dictionary.
@@ -25,6 +31,10 @@ class SkillMatchingService {
         }
         terms.compile();
         required.addAll(terms.extract(description,true));
+        return resume -> compare(resume,terms,required);
+    }
+
+    private Match compare(String resume, Dictionary terms, Set<String> required) {
         var extracted = terms.extract(resume,false);
         var matching = required.stream().filter(extracted::contains).toList();
         var missing = required.stream().filter(s -> !extracted.contains(s)).toList();

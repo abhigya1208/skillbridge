@@ -45,6 +45,8 @@ class SecurityConfig {
         // Only authentication endpoints use cookies. Resource requests use bearer JWTs.
         csrf.setCookieCustomizer(cookie -> cookie.sameSite("Strict").path("/api/auth"));
         return http
+            .headers(h -> h.contentSecurityPolicy(c -> c.policyDirectives(
+                "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")))
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .csrf(c -> c.csrfTokenRepository(csrf).csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
                 // One-time analysis accepts only the attached PDF and never reads or changes account data.

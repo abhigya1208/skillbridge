@@ -56,8 +56,10 @@ if (app.exitCode===null) {
     throw new Error('The API did not start within one minute. Check the Spring Boot logs.');
   }
   if (dev) {
+    const frontendEnv = Object.fromEntries(Object.entries(env).filter(([key]) =>
+      !/^(DB_|SPRING_|GEMINI_|RESUME_DIR$)/i.test(key)));
     vite = spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1'],{
-      env:{...env,SKILLBRIDGE_API:server},stdio:'inherit',windowsHide:true
+      env:{...frontendEnv,SKILLBRIDGE_API:server},stdio:'inherit',windowsHide:true
     });
     vite.on('exit',()=>app.kill());
   } else console.log('SkillBridge AI is running at '+server);

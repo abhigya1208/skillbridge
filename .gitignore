@@ -6,3 +6,12 @@ backend/target/
 .env
 .env.*
 **/application-local.properties
+local.properties
+check.properties
+*.key
+*.pem
+*.p12
+*.jks
+resumes/
+playwright-report/
+test-results/

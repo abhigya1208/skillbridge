@@ -78,6 +78,16 @@ CREATE TABLE IF NOT EXISTS refresh_tokens (
     FOREIGN KEY (user_id) REFERENCES users(id)
 );
 
+-- Direct uploads have no student application. The same general CV may be
+-- reviewed for more than one vacancy, with a separate decision for each.
+CREATE TABLE IF NOT EXISTS direct_shortlists (
+    job_id VARCHAR(36) NOT NULL,
+    resume_id VARCHAR(36) NOT NULL,
+    PRIMARY KEY (job_id,resume_id),
+    FOREIGN KEY (job_id) REFERENCES jobs(id),
+    FOREIGN KEY (resume_id) REFERENCES resumes(id)
+);
+
 CREATE TABLE IF NOT EXISTS skills (
     id INT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(80) NOT NULL UNIQUE,
