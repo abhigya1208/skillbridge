@@ -1,16 +1,11 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { handleApi } from './server/api.mjs';
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), {
-    name: 'skillbridge-local-api',
-    configureServer(server) {
-      server.middlewares.use((req, res, next) => {
-        if (req.url?.startsWith('/api/')) handleApi(req, res);
-        else next();
-      });
-    },
-  }],
+  plugins: [react(), tailwindcss()],
+  server: {
+    proxy: { '/api': process.env.SKILLBRIDGE_API || 'http://127.0.0.1:8080' },
+    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/server/data/**', '**/backend/**'] },
+  },
 });

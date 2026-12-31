@@ -1,0 +1,65 @@
+// Local development launcher. All API requests are served by Spring Boot.
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { createConnection } from 'node:net';
+import { setTimeout as wait } from 'node:timers/promises';
+
+const dev = process.argv.includes('--dev');
+const windows = process.platform === 'win32';
+const root = join(process.env.LOCALAPPDATA || '', 'SkillBridgeAI');
+const local = windows && existsSync(join(root,'local.properties')) && !process.env.DB_URL &&
+  !process.env.SPRING_DATASOURCE_URL && !process.env.SPRING_CONFIG_ADDITIONAL_LOCATION;
+const { GEMINI_API_KEY, ...env } = process.env;
+const port = env.PORT || (dev || process.argv.includes('--backend') ? '8080' : '4173');
+const server = 'http://127.0.0.1:' + port;
+
+function listening(port) {
+  return new Promise(resolve => {
+    const socket = createConnection({host:'127.0.0.1',port:Number(port)});
+    socket.once('connect',()=>{socket.destroy();resolve(true);});
+    socket.once('error',()=>resolve(false));
+  });
+}
+
+if (windows && existsSync(join(root,'jdk21.0.13_1'))) {
+  env.JAVA_HOME = join(root,'jdk21.0.13_1');
+  env.PATH = join(root,'apache-maven-3.9.16','bin') + ';' + process.env.PATH;
+}
+if (local) {
+  env.SPRING_CONFIG_ADDITIONAL_LOCATION = pathToFileURL(join(root,'local.properties')).href;
+  if (!await listening(3317)) {
+    const mysql = spawn(join(root,'mysql-8.4.13.1-winx64','bin','mysqld.exe'), ['--defaults-file='+join(root,'my.ini')],
+      {env,windowsHide:true,detached:true,stdio:'ignore'});
+    mysql.unref();
+    for (let i=0; i<60 && !await listening(3317); i++) await wait(500);
+    if (!await listening(3317)) throw new Error('MySQL could not start. Check '+join(root,'mysql.log'));
+  }
+}
+if (await listening(port)) throw new Error('Port '+port+' is already in use. Stop the other server or set PORT.');
+console.log('Building the Spring Boot API…');
+const build = spawnSync('mvn -q -f backend/pom.xml clean package',{shell:true,env,stdio:'inherit',windowsHide:true});
+if (build.error) throw build.error;
+if (build.status!==0) process.exit(build.status || 1);
+
+const java = env.JAVA_HOME ? join(env.JAVA_HOME,'bin','java') : 'java';
+const app = spawn(java,['-jar','backend/target/skillbridge.jar','--server.port='+port],{
+  env: GEMINI_API_KEY ? {...env,GEMINI_API_KEY} : env, stdio:'inherit',windowsHide:true
+});
+let vite;
+app.on('exit',code=>{ vite?.kill(); process.exitCode = code || 0; });
+for (let i=0; i<120 && app.exitCode===null && !await listening(port); i++) await wait(500);
+if (app.exitCode===null) {
+  if (!await listening(port)) {
+    app.kill();
+    throw new Error('The API did not start within one minute. Check the Spring Boot logs.');
+  }
+  if (dev) {
+    vite = spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1'],{
+      env:{...env,SKILLBRIDGE_API:server},stdio:'inherit',windowsHide:true
+    });
+    vite.on('exit',()=>app.kill());
+  } else console.log('SkillBridge AI is running at '+server);
+}
+for (const signal of ['SIGINT','SIGTERM']) process.on(signal,()=>{ vite?.kill();app.kill(); });

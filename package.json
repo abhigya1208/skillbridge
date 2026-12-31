@@ -1,12 +1,15 @@
 {
-  "name": "skillbridge-ai-v01",
+  "name": "skillbridge-ai",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.4.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --host 127.0.0.1",
+    "dev": "node scripts/start.mjs --dev",
+    "frontend": "vite --host 127.0.0.1",
+    "backend": "node scripts/start.mjs --backend",
     "build": "vite build",
-    "start": "node server/start.mjs"
+    "start": "npm run build && node scripts/start.mjs",
+    "test:api": "node backend/test/workflows.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",
