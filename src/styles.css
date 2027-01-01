@@ -304,3 +304,85 @@ h1, h2, h3, h4, p { margin: 0; }
   .account-dialog .segmented button { padding-inline: 4px; font-size: 13px; }
   .account-name { display: none; }
 }
+
+/* Verification, reporting and administration */
+.verified-badge { position: relative; display: inline-flex; align-items: center; gap: 5px; width: fit-content; font-size: 12px; line-height: 1.5; font-weight: 600; color: var(--green); cursor: help; }
+.company-label { min-width: 0; display: flex; flex-wrap: wrap; gap: 3px 10px; align-items: center; }
+.company-label, .company-badge { position: relative; }
+.company-label .verified-badge, .company-badge .verified-badge { position: static; }
+.company-label .badge-note, .company-badge .badge-note { max-width: 100%; }
+.summary-panel > .verified-badge { margin-top: 6px; }
+.badge-note { display: none; position: absolute; top: 100%; left: 0; width: min(225px,65vw); background: var(--green-dark); color: var(--paper); font-size: 13px; font-weight: 400; padding: 11px; border-radius: 8px; z-index: 3; }
+.verified-badge:hover .badge-note, .verified-badge:focus .badge-note { display: block; }
+.company-badge, .proof-links, .job-actions, .record-title, .admin-search { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 18px; }
+.company-badge, .proof-links { margin: 16px 0; }
+.job-actions { justify-content: space-between; margin-top: auto; padding-top: 13px; border-top: 1px solid var(--line); }
+.job-actions:empty { display:none; }
+.job-actions .apply-link { border: 0; margin: 0; padding: 0; }
+.report-link { color: var(--muted); font-weight: 600; font-size: 13px; padding: 4px 0; }
+.report-link:hover { text-decoration: underline; }
+.account-dialog > .muted { margin: 5px 0 14px; }
+.account-dialog .actions { margin-top: 0; }
+.verification-form { margin-top: 20px; }
+.verification-form input[type=file] { font-size: 13px; padding: 8px; }
+.verification-form ::file-selector-button { background: #eef3e9; padding: 6px 10px; color: var(--green-dark); margin-right: 8px; border-radius: 5px; font-weight: 600; cursor: pointer; }
+.consent-line { font-size: 14px; display: flex; align-items: start; gap: 9px; }
+.consent-line input { flex: none; accent-color: var(--green); width: 16px; height: 16px; margin-top: 3px; }
+.form-panel .inbox-heading + p, .form-panel > .muted + .muted { margin: 12px 0; }
+.status-PENDING { background: #faf2df; color: #72502d; border-color: #ead8bd; }
+.status-VERIFIED, .status-RESOLVED { background: #e8f1e4; color: var(--green-dark); }
+.status-REJECTED, .status-SUSPENDED { background: #fff0ed; color: #8a453b; border-color: #edd3ca; }
+.admin-access { flex: 1; display: grid; place-items: center; padding-block: 54px; }
+.admin-access .panel { width: min(100%,440px); }
+.admin-access h1, .management h1 { font: 500 clamp(32px,4vw,44px)/1.14 Georgia,serif; letter-spacing: -1.5px; }
+.admin-access h1 { margin: 26px 0 6px; }
+.admin-access .field-stack { margin: 22px 0; }
+.admin-layout { display: grid; grid-template-columns: 248px minmax(0,1fr); gap: 32px; align-items: start; margin-block: 36px 54px; flex: 1; }
+.admin-sidebar { padding: 22px 15px 14px; position: sticky; top: 18px; }
+.admin-sidebar .brand { font-size: 21px; margin-left: 7px; }
+.admin-sidebar .eyebrow { display: block; margin: 24px 12px 10px; }
+.admin-sidebar nav { display: grid; gap: 4px; }
+.admin-sidebar button { border-radius: 7px; padding: 11px 12px; color: var(--muted); text-align: left; font-size: 15px; font-weight: 600; }
+.admin-sidebar button:hover, .admin-sidebar button[aria-current] { background: #e8eee3; color: var(--green-dark); }
+.admin-sidebar .admin-logout { margin-top: 14px; border-top: 1px solid var(--line); }
+.management { min-width: 0; overflow-wrap: anywhere; }
+.management .inbox-heading { align-items: center; margin-bottom: 22px; flex-wrap: wrap; }
+.management .notice { margin: 12px 0; }
+.management h2 { font-size: 21px; font-weight: 650; letter-spacing: -.4px; }
+.management > .muted { margin: 14px 0; }
+.review-queue, .platform-counts { display: grid; gap: 14px; }
+.review-queue { grid-template-columns: repeat(2,minmax(0,1fr)); margin-bottom: 28px; }
+.review-queue button { display: flex; align-items: center; justify-content: space-between; background: #eaf0e4; border: 1px solid #d3dfcd; border-radius: 12px; color: var(--green-dark); font-weight: 600; }
+.platform-counts { grid-template-columns: repeat(4,minmax(0,1fr)); margin: 14px 0; }
+.platform-counts button, .review-queue button { color: var(--muted); text-align: left; font-size: 14px; padding: 18px; }
+.platform-counts button:hover, .review-queue button:hover { border-color: #9ab29a; }
+.platform-counts strong, .review-queue strong { display: block; font-size: 29px; margin-top: 8px; font-weight: 650; color: var(--green-dark); line-height: 1.2; }
+.admin-search { justify-content: space-between; margin-bottom: 18px; align-items: end; }
+.admin-search .field { width: min(100%,420px); }
+.admin-record { padding: 21px; margin-bottom: 14px; }
+.admin-record p { margin-top: 6px; font-size: 15px; }
+.record-title { justify-content: space-between; }
+.admin-record .actions { margin-top: 16px; align-items: end; }
+.admin-record .actions button { padding: 10px 14px; font-size: 14px; }
+.admin-record details { margin-top: 12px; font-size: 14px; }
+.admin-record summary { cursor: pointer; font-weight: 600; color: var(--green-dark); }
+.admin-record .field { margin-top: 12px; }
+@media (min-width:901px) and (max-width:1130px), (min-width:581px) and (max-width:810px) {
+  .platform-counts { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:900px) {
+  .admin-layout { grid-template-columns: minmax(0,1fr); gap: 22px; margin-top: 18px; }
+  .admin-sidebar { position: static; padding: 15px; }
+  .admin-sidebar .eyebrow { display: none; }
+  .admin-sidebar nav { margin-top: 12px; display: flex; flex-wrap: wrap; }
+  .admin-sidebar button { font-size: 14px; padding: 8px 9px; }
+  .admin-sidebar .admin-logout { margin: 0; border-top: none; }
+}
+@media(max-width:580px) {
+  .admin-record { padding: 16px; }
+  .review-queue, .platform-counts { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
+  .review-queue button, .platform-counts button { padding: 12px; }
+  .review-queue svg { display: none; }
+  .management .inbox-heading { gap: 10px; }
+  .management .secondary-button { font-size: 14px; padding: 9px 12px; }
+}

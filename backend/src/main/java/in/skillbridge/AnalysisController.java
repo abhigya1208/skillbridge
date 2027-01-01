@@ -1,7 +1,6 @@
 package in.skillbridge;
 
 import java.io.*;
-import java.nio.file.Files;
 import java.security.Principal;
 import org.springframework.http.*;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -53,7 +52,7 @@ class AnalysisController {
         if (resumeId==null || resumeId.isBlank()) throw bad("Select one of your saved resumes.");
         var file = resumes.personalForAnalysis(resumeId,student.getName());
         var job = requirements(jobId,description,title);
-        return analyze(() -> Files.newInputStream(file.path()), file.filename(),job,student.getName());
+        return analyze(file::open, file.filename(),job,student.getName());
     }
 
     private Requirements requirements(String id,String text,String title) {
@@ -62,7 +61,7 @@ class AnalysisController {
             if (text.isBlank() || text.length()>5000) throw bad("Enter a job description of up to 5,000 characters.");
             return new Requirements(text,"",title);
         }
-        var jobs = db.query("SELECT description,skills,title FROM jobs WHERE id=? AND status='OPEN' AND sample=FALSE",
+        var jobs = db.query("SELECT description,skills,title FROM jobs WHERE id=? AND "+JobController.PUBLIC,
             (rs,row) -> new Requirements(rs.getString("description"),rs.getString("skills"),rs.getString("title")),id);
         if (jobs.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"This vacancy is no longer open.");
         return jobs.getFirst();

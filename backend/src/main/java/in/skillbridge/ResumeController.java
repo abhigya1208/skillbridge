@@ -3,7 +3,6 @@ package in.skillbridge;
 import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 import java.util.*;
-import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
@@ -60,13 +59,13 @@ class ResumeController {
     }
 
     @GetMapping("/resumes/{id}/file")
-    ResponseEntity<FileSystemResource> download(Principal user,@PathVariable String id) {
+    ResponseEntity<byte[]> download(Principal user,@PathVariable String id) {
         var doc = files.find(id,user.getName());
         var name = ContentDisposition.attachment().filename(doc.filename(),StandardCharsets.UTF_8).build();
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_OCTET_STREAM)
             .cacheControl(CacheControl.noStore())
             .header("X-Content-Type-Options","nosniff")
             .header(HttpHeaders.CONTENT_DISPOSITION,name.toString())
-            .body(new FileSystemResource(doc.path()));
+            .body(doc.bytes());
     }
 }

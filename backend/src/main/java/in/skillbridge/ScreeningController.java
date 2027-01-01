@@ -4,7 +4,6 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.io.IOException;
 import java.math.BigDecimal;
-import java.nio.file.Files;
 import java.security.Principal;
 import java.util.*;
 import org.springframework.http.HttpStatus;
@@ -69,7 +68,7 @@ class ScreeningController {
                 var file = files.find(source.id(),owner);
                 if (!file.filename().toLowerCase(Locale.ROOT).endsWith(".pdf")) {
                     error = "DOCX file. Review the downloaded CV manually.";
-                } else try (var in = Files.newInputStream(file.path())) {
+                } else try (var in = file.open()) {
                     var parsed = parser.parse(extractor.extract(in,file.filename()));
                     var match = compare.apply(parsed.skillText());
                     String name = source.name()!=null ? source.name() : parsed.candidate().name();

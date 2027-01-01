@@ -1,0 +1,8 @@
+*
+!pom.xml
+!src
+!src/**
+src/main/resources/application-local.properties
+**/*.env
+**/*.key
+**/*.pem

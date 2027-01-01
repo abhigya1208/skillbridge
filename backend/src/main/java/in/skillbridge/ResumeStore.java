@@ -18,11 +18,17 @@ class ResumeStore {
     private final Path root;
     private final JdbcTemplate db;
     private final PdfTextExtractor pdfReader;
+    private final PrivateFiles vault;
+    private final boolean useDatabase;
 
-    ResumeStore(@Value("${app.storage}") String folder,JdbcTemplate db,PdfTextExtractor pdfReader) throws IOException {
+    ResumeStore(@Value("${app.storage}") String folder,JdbcTemplate db,PdfTextExtractor pdfReader,
+                PrivateFiles vault,@Value("${app.mysql-resumes}") boolean useDatabase) throws IOException {
         root = Files.createDirectories(Path.of(folder).toAbsolutePath().normalize());
         this.db = db;
         this.pdfReader = pdfReader;
+        this.vault=vault;
+        this.useDatabase=useDatabase;
+        if (useDatabase && !vault.configured()) throw new IllegalStateException("Set VERIFICATION_KEY before enabling MYSQL_RESUMES.");
     }
 
     // The opaque storage key is always generated here. Original filenames are for display only.
@@ -37,7 +43,8 @@ class ResumeStore {
 
         String id = UUID.randomUUID().toString();
         Path filePath = root.resolve(id);
-        deleteWhen(filePath,TransactionSynchronization.STATUS_ROLLED_BACK);
+        if (!useDatabase) deleteWhen(filePath,TransactionSynchronization.STATUS_ROLLED_BACK);
+        byte[] protectedBytes=null;
         try {
             file.transferTo(filePath);
             if (pdf) {
@@ -47,12 +54,18 @@ class ResumeStore {
             } else {
                 validateDocx(filePath);
             }
+            if (useDatabase) protectedBytes=vault.seal("resume:"+id,Files.readAllBytes(filePath));
         } catch (IOException | IllegalArgumentException | XMLStreamException ex) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Could not save the resume. Check the file and its format.");
+        } finally {
+            if (useDatabase) {
+                try { Files.deleteIfExists(filePath); }
+                catch (IOException ex) { throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,"Temporary file cleanup failed."); }
+            }
         }
 
-        db.update("INSERT INTO resumes(id,owner_id,filename,size_bytes,kind,job_id) VALUES (?,?,?,?,?,?)",
-            id,owner,name,file.getSize(),personal ? "personal" : "direct",jobId);
+        db.update("INSERT INTO resumes(id,owner_id,filename,size_bytes,kind,job_id,private_content) VALUES (?,?,?,?,?,?,?)",
+            id,owner,name,file.getSize(),personal ? "personal" : "direct",jobId,protectedBytes);
         return id;
     }
 
@@ -96,7 +109,7 @@ class ResumeStore {
 
     Download personalForAnalysis(String id, String owner) {
         var resume = personal(id,owner,false);
-        return new Download(root.resolve(resume.id()),resume.filename());
+        return find(resume.id(),owner);
     }
 
     void remove(String id,String owner) {
@@ -121,15 +134,29 @@ class ResumeStore {
         });
     }
 
-    record Download(Path path,String filename) {}
+    record Download(byte[] bytes,String filename) {
+        InputStream open() { return new ByteArrayInputStream(bytes); }
+    }
     Download find(String id,String owner) {
         var files = db.query("""
-            SELECT r.id,r.filename FROM resumes r WHERE r.id=? AND
+            SELECT r.id,r.filename,r.private_content FROM resumes r WHERE r.id=? AND
               (r.owner_id=? OR EXISTS (
                   SELECT 1 FROM applications a JOIN jobs j ON j.id=a.job_id
                   WHERE a.resume_id=r.id AND j.employer_id=?))
-            """, (rs,n) -> new Download(root.resolve(rs.getString("id")),rs.getString("filename")),id,owner,owner);
-        if (files.isEmpty() || !Files.isRegularFile(files.getFirst().path(),LinkOption.NOFOLLOW_LINKS))
+            """, (rs,n) -> {
+                String key=rs.getString("id");
+                byte[] stored=rs.getBytes("private_content");
+                byte[] content;
+                if (stored!=null) content=vault.open("resume:"+key,stored);
+                else {
+                    Path path=root.resolve(key);
+                    if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) return null;
+                    try { content=Files.readAllBytes(path); }
+                    catch (IOException ex) { return null; }
+                }
+                return new Download(content,rs.getString("filename"));
+            },id,owner,owner);
+        if (files.isEmpty() || files.getFirst()==null)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Resume not found.");
         return files.getFirst();
     }

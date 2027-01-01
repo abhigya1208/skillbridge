@@ -2,7 +2,6 @@ package in.skillbridge;
 
 import javax.crypto.SecretKey;
 import javax.crypto.KeyGenerator;
-import java.util.List;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import org.springframework.context.annotation.*;
 import org.springframework.http.HttpMethod;
@@ -57,17 +56,26 @@ class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/jobs").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/analysis").permitAll()
                 .requestMatchers("/api/student/**").hasRole("STUDENT")
-                .requestMatchers("/api/employer/**").hasRole("EMPLOYER")
-                .requestMatchers("/api/profile", "/api/resumes/*/file").authenticated()
+                .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                .requestMatchers("/api/employer/verification","/api/employer/verification/**").hasRole("EMPLOYER")
+                .requestMatchers("/api/employer/**").hasAuthority("VERIFIED_EMPLOYER")
+                .requestMatchers("/api/profile").hasAnyRole("STUDENT","EMPLOYER")
+                .requestMatchers("/api/resumes/*/file").hasAnyAuthority("ROLE_STUDENT","VERIFIED_EMPLOYER")
                 .anyRequest().denyAll())
             .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(jwt -> {
                 String role = jwt.getClaimAsString("role");
-                Integer live = db.queryForObject("""
-                    SELECT COUNT(*) FROM refresh_tokens t JOIN users u ON u.id=t.user_id
-                    WHERE t.id=? AND u.id=? AND u.role=? AND t.revoked=FALSE AND t.expires_at>NOW()
-                    """, Integer.class, jwt.getClaimAsString("sid"), jwt.getSubject(), role);
-                if (live != 1) throw new InvalidBearerTokenException("Session ended");
-                return new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_" + role)));
+                var live = db.queryForList("""
+                    SELECT COALESCE(e.verification_status,'') FROM refresh_tokens t JOIN users u ON u.id=t.user_id
+                    LEFT JOIN employer_profiles e ON e.user_id=u.id
+                    WHERE t.id=? AND u.id=? AND u.role=? AND u.suspended=FALSE AND t.revoked=FALSE AND t.expires_at>NOW()
+                    """, String.class, jwt.getClaimAsString("sid"), jwt.getSubject(), role);
+                if (live.isEmpty() || ("ADMIN".equals(role) && !AdminAccount.ID.equals(jwt.getSubject())))
+                    throw new InvalidBearerTokenException("Session ended");
+                var authorities = new java.util.ArrayList<SimpleGrantedAuthority>();
+                authorities.add(new SimpleGrantedAuthority("ROLE_" + role));
+                if ("EMPLOYER".equals(role) && "VERIFIED".equals(live.getFirst()))
+                    authorities.add(new SimpleGrantedAuthority("VERIFIED_EMPLOYER"));
+                return new JwtAuthenticationToken(jwt, authorities);
             }))).build();
     }
 }

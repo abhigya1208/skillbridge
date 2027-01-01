@@ -3,7 +3,8 @@ CREATE TABLE IF NOT EXISTS users (
     email VARCHAR(200) NOT NULL UNIQUE,
     name VARCHAR(100) NOT NULL,
     password_hash VARCHAR(100),
-    role ENUM('STUDENT','EMPLOYER') NOT NULL,
+    role ENUM('STUDENT','EMPLOYER','ADMIN') NOT NULL,
+    suspended BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -25,6 +26,7 @@ CREATE TABLE IF NOT EXISTS employer_profiles (
     industry VARCHAR(100) DEFAULT '',
     location VARCHAR(100) DEFAULT '',
     website VARCHAR(240) DEFAULT '',
+    verification_status ENUM('NOT_SUBMITTED','PENDING','VERIFIED','REJECTED') NOT NULL DEFAULT 'NOT_SUBMITTED',
     FOREIGN KEY (user_id) REFERENCES users(id)
 );
 
@@ -39,6 +41,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     description TEXT NOT NULL,
     status ENUM('OPEN','CLOSED','DELETED') DEFAULT 'OPEN',
     sample BOOLEAN NOT NULL DEFAULT FALSE,
+    removed_by_admin BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP(3),
     FOREIGN KEY (employer_id) REFERENCES users(id)
 );
@@ -51,6 +54,7 @@ CREATE TABLE IF NOT EXISTS resumes (
     job_id VARCHAR(36),
     kind ENUM('personal','direct') NOT NULL,
     removed BOOLEAN DEFAULT FALSE,
+    private_content LONGBLOB NULL,
     created_at TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP(3),
     FOREIGN KEY (owner_id) REFERENCES users(id),
     FOREIGN KEY (job_id) REFERENCES jobs(id)

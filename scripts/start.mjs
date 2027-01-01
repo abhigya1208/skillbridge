@@ -1,6 +1,7 @@
 // Local development launcher. All API requests are served by Spring Boot.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { parseEnv } from 'node:util';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createConnection } from 'node:net';
@@ -11,7 +12,14 @@ const windows = process.platform === 'win32';
 const root = join(process.env.LOCALAPPDATA || '', 'SkillBridgeAI');
 const local = windows && existsSync(join(root,'local.properties')) && !process.env.DB_URL &&
   !process.env.SPRING_DATASOURCE_URL && !process.env.SPRING_CONFIG_ADDITIONAL_LOCATION;
-const { GEMINI_API_KEY, ...env } = process.env;
+const env = {...process.env};
+const secrets = {};
+const configPath = join(root,'private','admin.env');
+const settings = local && existsSync(configPath) ? parseEnv(readFileSync(configPath,'utf8')) : {};
+for (const name of ['GEMINI_API_KEY','ADMIN_EMAIL','ADMIN_PASSWORD_HASH','VERIFICATION_KEY']) {
+  if (env[name] || settings[name]) secrets[name] = env[name] ?? settings[name];
+  delete env[name];
+}
 const port = env.PORT || (dev || process.argv.includes('--backend') ? '8080' : '4173');
 const server = 'http://127.0.0.1:' + port;
 
@@ -45,7 +53,7 @@ if (build.status!==0) process.exit(build.status || 1);
 
 const java = env.JAVA_HOME ? join(env.JAVA_HOME,'bin','java') : 'java';
 const app = spawn(java,['-jar','backend/target/skillbridge.jar','--server.port='+port],{
-  env: GEMINI_API_KEY ? {...env,GEMINI_API_KEY} : env, stdio:'inherit',windowsHide:true
+  env: {...env,...secrets}, stdio:'inherit',windowsHide:true
 });
 let vite;
 app.on('exit',code=>{ vite?.kill(); process.exitCode = code || 0; });

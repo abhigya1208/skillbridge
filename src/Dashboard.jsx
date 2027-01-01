@@ -4,6 +4,8 @@ import { Field, Icon, JobCard, Message, PortalHeading } from './ui';
 import { Candidate } from './Candidate';
 import { Vacancies } from './Vacancies';
 import { Applications, Resumes } from './Records';
+import { Verification } from './Verification';
+import { VerifiedBadge } from './Trust';
 import { Screening } from './Screening.jsx';
 
 const studentFields = [['college','College',150],['course','Course'],['branch','Branch'],['graduationYear','Graduation year',4],['phone','Phone number',30],['skills','Skills',400]];
@@ -18,6 +20,9 @@ function Profile({ data, employer, refresh, rename }) {
 
   async function save(event) {
     event.preventDefault();
+    if (employer && ['PENDING','VERIFIED'].includes(data.profile.verificationStatus) &&
+        fields.some(([key])=>(form[key]||'')!==(data.profile[key]||'')) &&
+        !window.confirm('Changing the reviewed profile requires a new verification. Your listings will be hidden and any pending proofs deleted. Continue?')) return;
     setBusy(true);
     setError('');
     try {
@@ -32,6 +37,7 @@ function Profile({ data, employer, refresh, rename }) {
 
   return <form className="panel form-panel" onSubmit={save}>
     <h2>{employer ? 'Personal and company details' : 'Personal and academic details'}</h2>
+    {employer && data.verification.status==='VERIFIED' && <div className="company-badge">{data.profile.company} <VerifiedBadge/></div>}
     <div className="field-grid">{fields.map(([key,label,max=100]) => <Field key={key} label={label}>
       <input name={key} value={form[key] || ''} maxLength={max} readOnly={key==='email'}
         required={key==='name'||key==='company'} pattern={key==='graduationYear' ? '[0-9]{4}' : undefined}
@@ -84,15 +90,19 @@ export function Dashboard({ employer, user, login, initialJob, jobs, loadJobs, r
   const request = useRef(0);
   const [data,setData] = useState(null);
   const [error,setError] = useState('');
-  const tabs = employer ? ['Overview','Vacancies','Applicants','Resumes','Screening','My profile']
+  const verified=data?.verification?.status==='VERIFIED';
+  const tabs = employer ? (verified ? ['Overview','Vacancies','Applicants','Resumes','Screening','Verification','My profile'] : ['Verification','My profile'])
     : ['Overview','Vacancies','My applications','My resumes','Resume analysis','My profile'];
 
   async function load() {
+    const verification=employer ? await api('/employer/verification') : null;
+    if (employer && verification.status!=='VERIFIED')
+      return {profile:await api('/profile'),verification,applications:[],resumes:[],jobs:[]};
     const base = employer ? '/employer' : '/student';
     const [profile,applications,resumes,owned] = await Promise.all([
       api('/profile'),api(base+'/applications'),api(base+'/resumes'),employer ? api('/employer/jobs') : [],
     ]);
-    return {profile,applications,resumes,jobs:owned};
+    return {profile,applications,resumes,jobs:owned,verification};
   }
 
   async function refresh() {
@@ -100,20 +110,26 @@ export function Dashboard({ employer, user, login, initialJob, jobs, loadJobs, r
     setError('');
     try {
       const result = await load();
-      if (id===request.current) setData(result);
+      if (id===request.current) {
+        setData(result);
+        if (employer && result.verification.status!=='VERIFIED')
+          setTab(prev=>prev==='My profile' ? prev : 'Verification');
+      }
     } catch (err) {
-      if (id===request.current) setError(err.message);
+      if (id===request.current) { setError(err.message); if (employer) setData(null); }
     }
   }
 
   useEffect(()=>{
     if (allowed) refresh();
-    return ()=>{ request.current++; };
+    const check=()=>{ if (allowed && employer) refresh(); };
+    window.addEventListener('focus',check);
+    return ()=>{ request.current++; window.removeEventListener('focus',check); };
   },[allowed,user?.id]);
 
   function selectTab(label) {
     setTab(label);
-    if (['Applicants','Resumes','Screening','My applications','Overview','Vacancies'].includes(label)) refresh();
+    if (['Applicants','Resumes','Screening','My applications','Overview','Vacancies','Verification'].includes(label)) refresh();
     if (!employer && ['Overview','Vacancies','Resume analysis'].includes(label)) loadJobs();
   }
 
@@ -121,7 +137,7 @@ export function Dashboard({ employer, user, login, initialJob, jobs, loadJobs, r
     <PortalHeading title={employer ? 'Employer portal' : 'Candidate portal'}>
       {employer ? 'Publish opportunities and manage applications with an employer account.' : 'Use a student account to manage resumes and submit applications.'}
     </PortalHeading>
-    {user ? <a className="primary-button" href={employer ? '#/candidate' : '#/employer'}>Return to my dashboard <Icon name="arrow"/></a> :
+    {user ? <a className="primary-button" href={user.role==='ADMIN' ? '#/admin' : employer ? '#/candidate' : '#/employer'}>Return to my dashboard <Icon name="arrow"/></a> :
       <button className="primary-button" onClick={()=>login(role)}>Login / Sign Up <Icon name="arrow"/></button>}
   </main>;
 
@@ -137,10 +153,11 @@ export function Dashboard({ employer, user, login, initialJob, jobs, loadJobs, r
     {allowed && !data && !error && <p className="muted" role="status">Loading dashboard…</p>}
     {tab==='Resume analysis' && <Candidate {...{jobs,initialJob,user,login,data,refresh}}/>}
     {data && <>
+      {employer && tab==='Verification' && <Verification {...props} selectTab={selectTab}/>}
       {tab==='Overview' && <Overview {...props} jobs={jobs} setTab={selectTab}/>}
       {tab==='Vacancies' && (employer ? <Vacancies {...props}/> : <div className="job-grid">
         {!jobs.length && <p className="empty-state">No vacancies are open right now.</p>}
-        {jobs.map((job,index)=><JobCard key={job.id} job={job} index={index} onApply={()=>setTab('Resume analysis')}/>)}
+        {jobs.map((job,index)=><JobCard key={job.id} job={job} index={index} user={user} login={login} onApply={()=>setTab('Resume analysis')}/>)}
       </div>)}
       {['Applicants','My applications'].includes(tab) && <Applications {...props}/>}
       {['Resumes','My resumes'].includes(tab) && <Resumes {...props}/>}

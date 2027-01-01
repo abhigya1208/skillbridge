@@ -14,7 +14,8 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/profile")
 class ProfileController {
     private final JdbcTemplate db;
-    ProfileController(JdbcTemplate db) { this.db = db; }
+    private final VerificationService verification;
+    ProfileController(JdbcTemplate db,VerificationService verification) { this.db = db; this.verification=verification; }
 
     record Profile(@NotBlank @Size(max=100) String name,
         @Size(max=150) String college, @Size(max=100) String course, @Size(max=100) String branch,
@@ -28,7 +29,7 @@ class ProfileController {
             SELECT name,email,college,course,branch,graduation_year AS graduationYear,skills,phone
             FROM users JOIN student_profiles ON user_id=users.id WHERE users.id=?
             """ : """
-            SELECT name,email,company,designation,industry,location,website
+            SELECT name,email,company,designation,industry,location,website,verification_status AS verificationStatus
             FROM users JOIN employer_profiles ON user_id=users.id WHERE users.id=?
             """, auth.getName());
     }
@@ -37,19 +38,34 @@ class ProfileController {
     @Transactional
     Map<String,Object> save(Authentication auth,@Valid @RequestBody Profile form) {
         String id = auth.getName();
+        if (!isStudent(auth)) {
+            if (form.company()==null || form.company().isBlank())
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Company name is required.");
+            var old=db.queryForMap("""
+                SELECT name,company,designation,industry,location,website,verification_status FROM users
+                JOIN employer_profiles ON users.id=user_id WHERE users.id=? FOR UPDATE
+                """,id);
+            boolean changed=!form.name().strip().equals(old.get("name")) || !form.company().strip().equals(old.get("company"))
+                || differs(form.website(),old.get("website")) || differs(form.location(),old.get("location"))
+                || differs(form.designation(),old.get("designation")) || differs(form.industry(),old.get("industry"));
+            if (changed && java.util.Set.of("VERIFIED","PENDING").contains(old.get("verification_status")))
+                verification.identityChanged(id);
+        }
         db.update("UPDATE users SET name=? WHERE id=?",form.name().strip(),id);
         if (isStudent(auth)) {
             db.update("""
                 UPDATE student_profiles SET college=?,course=?,branch=?,graduation_year=?,skills=?,phone=? WHERE user_id=?
                 """,form.college(),form.course(),form.branch(),form.graduationYear(),form.skills(),form.phone(),id);
         } else {
-            if (form.company()==null || form.company().isBlank())
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Company name is required.");
             db.update("""
                 UPDATE employer_profiles SET company=?,designation=?,industry=?,location=?,website=? WHERE user_id=?
                 """,form.company().strip(),form.designation(),form.industry(),form.location(),form.website(),id);
         }
         return profile(auth);
+    }
+
+    private boolean differs(String value,Object old) {
+        return !java.util.Objects.toString(value,"").equals(java.util.Objects.toString(old,""));
     }
 
     private boolean isStudent(Authentication auth) {

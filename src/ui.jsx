@@ -1,3 +1,4 @@
+import { ReportButton, VerifiedBadge } from './Trust';
 import React, { useId, useState } from 'react';
 import { api } from './api';
 
@@ -77,12 +78,14 @@ export function fileForm(file, fields = {}) {
   return form;
 }
 
-export function JobCard({ job, index, onApply }) {
+export function JobCard({ job, index, onApply, user, login }) {
   return <article className="job-card">
-    <div className="job-company"><span className={`company-mark tone-${index % 3}`}>{job.company.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase()}</span><span>{job.company}</span></div>
+    <div className="job-company"><span className={`company-mark tone-${index % 3}`}>{job.company.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase()}</span>
+      <span className="company-label"><span>{job.company}</span><VerifiedBadge/></span>
+    </div>
     <h3>{job.title}</h3>
     <div className="job-meta"><span><Icon name="pin" size={15}/>{job.location}</span><span className="meta-dot">·</span><span>{job.type}</span></div>
     <div className="skill-list">{job.skills.map(skill => <span className="skill" key={skill}>{skill}</span>)}</div>
-    <a className="apply-link" onClick={onApply} href={`#/candidate?job=${encodeURIComponent(job.id)}`}>Apply Now <Icon name="arrow" size={17}/></a>
+    <div className="job-actions">{(!user || user.role==='STUDENT') && <a className="apply-link" onClick={onApply} href={`#/candidate?job=${encodeURIComponent(job.id)}`}>Apply Now <Icon name="arrow" size={17}/></a>}<ReportButton {...{job,user,login}}/></div>
   </article>;
 }

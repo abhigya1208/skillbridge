@@ -9,6 +9,7 @@ import java.time.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -23,6 +24,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/api/auth")
 class AuthController {
+    @Value("${app.secure-cookies}") private boolean secureCookies;
     private final JdbcTemplate db;
     private final JwtEncoder tokens;
     private final PasswordEncoder passwords;
@@ -79,18 +81,32 @@ class AuthController {
     @PostMapping("/login")
     @Transactional
     Map<String,Object> login(@Valid @RequestBody Credentials form, HttpServletRequest request, HttpServletResponse response) {
+        return signIn(form.email(),form.password(),form.role(),request,response);
+    }
+
+    record AdminCredentials(@NotBlank @Email @Size(max=200) String email,@NotBlank @Size(max=72) String password) {}
+
+    @PostMapping("/admin/login")
+    @Transactional
+    Map<String,Object> admin(@Valid @RequestBody AdminCredentials form,HttpServletRequest request,HttpServletResponse response) {
+        return signIn(form.email(),form.password(),"ADMIN",request,response);
+    }
+
+    private Map<String,Object> signIn(String email,String password,String role,HttpServletRequest request,HttpServletResponse response) {
         limit(request);
         var accounts = db.queryForList("SELECT id,password_hash,role FROM users WHERE email=? AND password_hash IS NOT NULL",
-            form.email().toLowerCase(Locale.ROOT));
+            email.strip().toLowerCase(Locale.ROOT));
         Map<String,Object> account = accounts.isEmpty() ? Map.of() : accounts.getFirst();
-        if (form.password().getBytes(StandardCharsets.UTF_8).length>72 ||
-            !passwords.matches(form.password(), (String)account.getOrDefault("password_hash", dummyHash)) ||
-            !form.role().equals(account.get("role")))
+        if (password.getBytes(StandardCharsets.UTF_8).length>72 ||
+            !passwords.matches(password, (String)account.getOrDefault("password_hash", dummyHash)) ||
+            !role.equals(account.get("role")) || (role.equals("ADMIN") && !AdminAccount.ID.equals(account.get("id"))))
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Check your account type, email and password.");
         return start((String)account.get("id"), request, response);
     }
 
     private Map<String,Object> start(String userId, HttpServletRequest request, HttpServletResponse response) {
+        if (Boolean.TRUE.equals(db.queryForObject("SELECT suspended FROM users WHERE id=? FOR UPDATE",Boolean.class,userId)))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,"This account is suspended. Contact the project team.");
         if (request.getCookies()!=null) {
             for (var c : request.getCookies()) if (c.getName().equals("sb_refresh")) revoke(c.getValue());
         }
@@ -108,7 +124,8 @@ class AuthController {
                               HttpServletRequest request, HttpServletResponse response) {
         if (old==null) return ResponseEntity.noContent().build();
         var rows = db.queryForList("""
-            SELECT id,user_id FROM refresh_tokens WHERE token_hash=? AND revoked=FALSE AND expires_at>NOW() FOR UPDATE
+            SELECT t.id,t.user_id FROM refresh_tokens t JOIN users u ON u.id=t.user_id
+            WHERE t.token_hash=? AND t.revoked=FALSE AND t.expires_at>NOW() AND u.suspended=FALSE FOR UPDATE
             """, hash(old));
         if (rows.isEmpty()) return ResponseEntity.noContent().build();
         var row = rows.getFirst();
@@ -142,7 +159,7 @@ class AuthController {
 
     private void cookie(HttpServletResponse response,HttpServletRequest request,String value,long seconds) {
         response.addHeader(HttpHeaders.SET_COOKIE,ResponseCookie.from("sb_refresh",value)
-            .httpOnly(true).sameSite("Strict").secure(request.isSecure()).path("/api/auth").maxAge(seconds).build().toString());
+            .httpOnly(true).sameSite("Strict").secure(secureCookies || request.isSecure()).path("/api/auth").maxAge(seconds).build().toString());
     }
 
     private String randomSecret() {

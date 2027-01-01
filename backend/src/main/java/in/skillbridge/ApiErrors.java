@@ -38,6 +38,6 @@ class ApiErrors {
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     ResponseEntity<?> tooLarge() {
-        return ResponseEntity.status(413).body(Map.of("error", "Choose a file up to 8 MB."));
+        return ResponseEntity.status(413).body(Map.of("error", "Choose files up to 4 MB per verification proof or 8 MB per resume."));
     }
 }

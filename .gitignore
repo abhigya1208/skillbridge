@@ -15,3 +15,8 @@ check.properties
 resumes/
 playwright-report/
 test-results/
+*.env
+*.env.*
+*.dump
+*.sql.gz
+admin-access.txt

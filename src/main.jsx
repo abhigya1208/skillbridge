@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api, authenticate, onSessionChange, restore } from './api';
 import { AuthDialog } from './Auth';
+import { Admin } from './Admin';
 import { Dashboard } from './Dashboard';
 import { Icon, JobCard, Message } from './ui';
 import brand from './brand.svg';
@@ -41,7 +42,7 @@ const team = [
 
 function getRoute() {
   const [path, query = ''] = (window.location.hash.slice(1) || '/').split('?');
-  return { path: ['/', '/candidate', '/employer'].includes(path) ? path : '/', query: new URLSearchParams(query) };
+  return { path: ['/', '/candidate', '/employer', '/admin'].includes(path) ? path : '/', query: new URLSearchParams(query) };
 }
 
 function Header({ path, user, login, logout }) {
@@ -52,7 +53,7 @@ function Header({ path, user, login, logout }) {
         <a key={route} href={`#${route}`} className={path === route ? 'active' : ''} aria-current={path === route ? 'page' : undefined}>{label}</a>)}
     </div>
     {user ? <div className="account-links">
-      <a className="account-name" title={user.name} href={user.role==='EMPLOYER' ? '#/employer' : '#/candidate'}><Icon name="user" size={17}/><span>{user.name}</span></a>
+      <a className="account-name" title={user.name} href={user.role==='ADMIN' ? '#/admin' : user.role==='EMPLOYER' ? '#/employer' : '#/candidate'}><Icon name="user" size={17}/><span>{user.name}</span></a>
       <button className="secondary-button account-button" onClick={logout}>Log out</button>
     </div> : <button className="primary-button account-button" aria-haspopup="dialog" onClick={()=>login(path==='/employer' ? 'EMPLOYER' : 'STUDENT')}>
       <Icon name="user" size={17}/> Login / Sign Up
@@ -60,7 +61,7 @@ function Header({ path, user, login, logout }) {
   </nav></header>;
 }
 
-function Landing({ jobs, onApply }) {
+function Landing({ jobs, onApply, user, login }) {
   return <main className="page-width landing">
     <section className="hero">
       <div className="hero-copy">
@@ -74,7 +75,7 @@ function Landing({ jobs, onApply }) {
     <section className="vacancies" id="vacancies">
       <div className="section-heading"><div><div className="eyebrow"><span className="eyebrow-line"/>OPPORTUNITIES</div><h2>Open vacancies</h2></div><span className="count-label">{jobs.length} {jobs.length === 1 ? 'vacancy' : 'vacancies'}</span></div>
       <p className="section-description">Explore available roles and apply with your CV.</p>
-      <div className="job-grid">{jobs.map((job, index) => <JobCard key={job.id} job={job} index={index} onApply={onApply}/>)}</div>
+      <div className="job-grid">{jobs.map((job, index) => <JobCard key={job.id} job={job} index={index} onApply={onApply} user={user} login={login}/>)}</div>
       {!jobs.length && <p className="empty-state">No vacancies are open right now. Check back when employers publish new roles.</p>}
     </section>
     <section className="about-section">
@@ -119,7 +120,7 @@ function App() {
 
   function signedIn(account) {
     login('');
-    const path = account.role==='STUDENT' ? '/candidate' : '/employer';
+    const path = account.role==='ADMIN' ? '/admin' : account.role==='STUDENT' ? '/candidate' : '/employer';
     if (route.path!==path) window.location.hash = path;
   }
 
@@ -132,12 +133,13 @@ function App() {
 
   const path = route.path;
   return <div className="app-shell">
-    <Header {...{path,user,login,logout}}/>
+    {path!=='/admin' && <Header {...{path,user,login,logout}}/>}
+    {path==='/admin' && ready && <Admin {...{user,logout}}/>}
     {loginRole && <AuthDialog initialRole={loginRole} onClose={()=>login('')} onSuccess={signedIn}/>}
     {error && <div className="page-width notice error" role="alert">{error} <button onClick={loadJobs}>Retry</button></div>}
     {sessionError && <div className="page-width"><Message error={sessionError}/></div>}
-    {path==='/' && <Landing jobs={jobs} onApply={()=>{ if (!user) login('STUDENT'); }}/>}
-    {path!=='/' && ready && <Dashboard key={epoch+path+route.query.toString()} employer={path==='/employer'}
+    {path==='/' && <Landing jobs={jobs} user={user} login={login} onApply={()=>{ if (!user) login('STUDENT'); }}/>}
+    {(path==='/candidate'||path==='/employer') && ready && <Dashboard key={epoch+path+route.query.toString()} employer={path==='/employer'}
       initialJob={route.query.get('job')} {...{user,login,jobs,loadJobs}} rename={name=>setUser(prev=>({...prev,name}))}/>}
     <footer className="site-footer"><div className="page-width footer-inner"><span>SkillBridge AI</span><span>Bridging student skills with industry opportunities</span></div></footer>
   </div>;

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { ReportButton, VerifiedBadge } from './Trust';
 import { api } from './api';
 import { AnalysisResult } from './AnalysisResult';
 import { Field, FilePicker, Icon, Message, fileForm, validFiles } from './ui';
@@ -117,7 +118,7 @@ export function Candidate({ jobs, initialJob, user, login, data, refresh }) {
           onLogin={user ? null : () => login('STUDENT')}/>}
       </form>
       <aside className="panel summary-panel"><div className="summary-icon"><Icon name="briefcase" size={21}/></div><h2>{mode === 'site' ? 'Vacancy details' : 'External job'}</h2>
-        {mode === 'site' && job ? <><h3>{job.title}</h3><p className="summary-company">{job.company}</p><div className="job-meta"><span><Icon name="pin" size={15}/>{job.location}</span><span className="meta-dot">·</span><span>{job.type}</span></div><p className="summary-description">{job.description}</p><h4>Skills mentioned</h4><div className="skill-list">{job.skills.map(skill => <span className="skill" key={skill}>{skill}</span>)}</div></> :
+        {mode === 'site' && job ? <><h3>{job.title}</h3><p className="summary-company company-label"><span>{job.company}</span><VerifiedBadge/></p><div className="job-meta"><span><Icon name="pin" size={15}/>{job.location}</span><span className="meta-dot">·</span><span>{job.type}</span></div><p className="summary-description">{job.description}</p><ReportButton key={job.id} {...{job,user,login}}/><h4>Skills mentioned</h4><div className="skill-list">{job.skills.map(skill => <span className="skill" key={skill}>{skill}</span>)}</div></> :
           <p className="muted">{mode==='site' ? 'No vacancy selected. You can still analyze a CV using an external description. Choose another open vacancy.' : 'Paste the job description, including its required skills. You can analyze the match without submitting an application.'}</p>}
       </aside>
   </div>;
