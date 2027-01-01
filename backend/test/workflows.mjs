@@ -12,11 +12,11 @@ const employer = { email: email(), name: 'Test Employer', role: 'EMPLOYER', pass
 function client() {
   const cookies = new Map();
   let jwt, csrf;
-  async function request(method, path, body, expected = 200, sendCsrf = true) {
+  async function request(method, path, body, expected = 200, sendCsrf = true, bearer = jwt) {
     const headers = {};
     if (path.startsWith('/auth/')) headers.Cookie = [...cookies].map(([k,v]) => k+'='+v).join('; ');
     if (csrf && sendCsrf) headers['X-XSRF-TOKEN'] = csrf;
-    if (jwt && !path.startsWith('/auth/')) headers.Authorization = 'Bearer ' + jwt;
+    if (bearer && (!path.startsWith('/auth/') || path==='/auth/employer/password')) headers.Authorization = 'Bearer ' + bearer;
     if (body && !(body instanceof FormData)) {
       headers['Content-Type'] = 'application/json';
       body = JSON.stringify(body);
@@ -70,7 +70,7 @@ const s = client(), e = client(), other = client(), stranger = client(), guest =
 assert.equal((await guest.request('GET','/jobs')).some(j=>j.id==='data-analyst-intern'),false);
 await guest.request('GET','/employer/resumes',null,401);
 await guest.request('POST','/auth/register',student,403,false);
-for (const [c,details] of [[s,student],[e,employer],[other,{...employer,email:email()}],[stranger,{...student,email:email()}]]) {
+for (const [c,details] of [[s,student],[stranger,{...student,email:email()}]]) {
   await c.request('GET','/auth/csrf');
   await c.request('POST','/auth/register',details);
   assert.equal((await c.request('GET','/profile')).email,details.email);
@@ -78,9 +78,6 @@ for (const [c,details] of [[s,student],[e,employer],[other,{...employer,email:em
 await stranger.request('POST','/auth/register',student,409);
 await stranger.request('POST','/auth/login',{...student,role:'EMPLOYER'},401);
 await s.request('GET','/employer/jobs',null,403);
-await e.request('GET','/student/applications',null,403);
-await e.request('POST','/auth/logout',null,204);
-await e.request('POST','/auth/login',employer);
 const admin=client();
 assert.ok(process.env.SB_TEST_ADMIN_PASSWORD && process.env.ADMIN_EMAIL,'Supply a dedicated test admin for the isolated API server.');
 await admin.request('GET','/auth/csrf');
@@ -88,65 +85,103 @@ await admin.request('POST','/auth/register',{...student,email:email(),role:'ADMI
 await admin.request('POST','/auth/admin/login',{email:process.env.ADMIN_EMAIL,password:process.env.SB_TEST_ADMIN_PASSWORD});
 await guest.request('GET','/admin/dashboard',null,401);
 await s.request('GET','/admin/students',null,403);
-await e.request('GET','/admin/verifications',null,403);
 await admin.request('GET','/profile',null,403);
 await s.request('GET','/employer/verification',null,403);
+const secondEmployer={...employer,email:email()};
+const profile={name:'Test Recruiter',company:'Example Tech',mobile:'9876543210',address:'Sector 15, Noida'};
+const status=c=>c.request('GET','/employer/verification');
+for (const c of [e,other]) await c.request('GET','/auth/csrf');
+const stage=(c,kind,content=pdf(['Synthetic document',kind]),name='business.pdf',expected=200,consent=true)=>
+  c.request('POST','/auth/verification/upload',upload(name,{consent,kind},content),expected);
+async function proofs(c,count=3) {
+  const uploads={};
+  for (const kind of ['identity','pan','business','extra1','extra2','extra3','extra4','extra5'].slice(0,count))
+    uploads[kind]=(await stage(c,kind)).id;
+  return {...profile,identityType:'MASKED_AADHAAR',masked:true,gstRegistered:true,businessType:'GST',consent:true,uploads};
+}
+const register=(c,credentials,verification,code=200,confirmation=password)=>
+  c.request('POST','/auth/register',{...credentials,verification,confirmPassword:confirmation},code);
+await e.request('POST','/auth/register',employer,400);
+await stage(e,'identity',resumePdf,'test.pdf',400,false);
+await stage(e,'identity',resumePdf,'test.png',400);
+await stage(e,'business','invalid','test.jpg',400);
+await stage(e,'business',new Uint8Array(4194305),'test.jpeg',400);
+await stage(e,'identity',pdf(['Synthetic 1234 5678 9012']),'test.pdf',422);
+const documents=await proofs(e);
+const first={...documents,uploads:{...documents.uploads}};
+delete first.uploads.pan;
+await register(e,employer,first,400);
+await register(e,employer,{...documents,masked:false},400);
+await register(e,employer,{...documents,gstRegistered:false},400);
+await register(e,employer,{...documents,consent:false},400);
+await register(e,employer,documents,400,'wrong-password');
+await register(other,employer,documents,400);
+assert.ok(!(await admin.request('GET','/admin/employers')).some(row=>row.email===employer.email));
+const receipt=await register(e,employer,documents);
+assert.deepEqual(receipt,{submitted:true});
+assert.ok(!e.cookies.get('sb_refresh'));
+assert.deepEqual(await register(other,{...employer,email:employer.email.toUpperCase()},await proofs(other)),receipt);
+await e.request('POST','/auth/login',{...employer,password:'invalid'},401);
+const waiting=await e.request('POST','/auth/login',employer);
+assert.equal(waiting.verification.status,'PENDING');
+assert.match(waiting.verification.message,/up to 48 hours/);
+assert.ok(!waiting.token && !waiting.resubmitToken && !e.cookies.get('sb_refresh'));
+await e.request('POST','/auth/refresh',null,204);
+for(const path of ['/profile','/employer/jobs','/employer/resumes','/resumes/any/file','/employer/applications'])
+  await e.request('GET',path,null,401);
 const employers=await admin.request('GET','/admin/employers');
 const owner=employers.find(row=>row.email===employer.email);
-assert.equal(owner.verificationStatus,'NOT_SUBMITTED');
-const profile={name:'Test Recruiter',company:'Example Tech',industry:'Technology',designation:'Recruiter',location:'Noida'};
-const proof=(consent=true,explanation='Local certificate',image=false)=>{
-  const body=new FormData();
-  body.set('identityType','PAN');
-  body.set('businessType','OTHER');
-  body.set('explanation',explanation);
-  body.set('consent',String(consent));
-  body.set('identity',new Blob([resumePdf]),'synthetic.pdf');
-  if (image) body.set('business',new Blob([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')]),'example.png');
-  else body.set('business',new Blob([resumePdf]),'company.pdf');
-  return body;
+assert.equal(owner.verificationStatus,'PENDING');
+assert.equal(owner.mobile,profile.mobile);
+assert.equal(owner.address,profile.address);
+assert.ok(owner.registeredAt && !owner.password && !owner.password_hash);
+const pendingFor=async credentials=>(await admin.request('GET','/admin/verifications')).find(row=>row.email===credentials.email);
+const approve=async row=>{
+  const path='/admin/verifications/'+row.id;
+  await admin.request('PATCH',path,{status:'VERIFIED',reviewed:true},400);
+  for(const doc of row.documents) assert.match(await admin.request('GET','/admin/documents/'+doc.id),/^%PDF/);
+  await admin.request('PATCH',path,{status:'VERIFIED'},400);
+  await admin.request('PATCH',path,{status:'VERIFIED',reviewed:true},204);
+  await admin.request('GET','/admin/documents/'+row.documents[0].id,null,404);
 };
-const status = c=>c.request('GET','/employer/verification');
-await e.request('POST','/employer/jobs',{},403);
-await e.request('GET','/employer/resumes',null,403);
-await e.request('GET','/employer/applications',null,403);
-await e.request('GET','/resumes/any/file',null,403);
-await e.request('PUT','/profile',profile);
-await e.request('POST','/employer/verification',proof(false),400);
-await e.request('POST','/employer/verification',proof(true,''),400);
-const invalidProof=proof();
-invalidProof.set('business',new Blob(['invalid']),'bad.jpg');
-await e.request('POST','/employer/verification',invalidProof,400);
-const largeProof=proof();
-largeProof.set('business',new Blob([new Uint8Array(4194305)]),'large.jpg');
-await e.request('POST','/employer/verification',largeProof,400);
-await e.request('POST','/employer/verification',proof(true,'Company statement',true),201);
-assert.equal((await status(e)).status,'PENDING');
-await e.request('POST','/employer/jobs',{},403);
-const pending=(await admin.request('GET','/admin/verifications')).find(row=>row.email===employer.email);
-const doc='/admin/documents/'+pending.identityId;
-await other.request('GET','/employer/verification/documents/'+pending.identityId,null,404);
-await s.request('GET',doc,null,403);
-await e.request('GET',doc,null,403);
-assert.match(await e.request('GET','/employer/verification/documents/'+pending.identityId),/^%PDF/);
-const decision='/admin/verifications/'+pending.id;
-await admin.request('PATCH',decision,{status:'VERIFIED'},400);
-await admin.request('PATCH',decision,{status:'REJECTED'},400);
-await admin.request('PATCH',decision,{status:'REJECTED',reason:'Submit the current registration.'},204);
-assert.equal((await status(e)).reason,'Submit the current registration.');
-await admin.request('GET',doc,null,404);
-await e.request('GET','/employer/jobs',null,403);
-for (const c of [e,other]){
-  if(c===other) await c.request('PUT','/profile',profile);
-  await c.request('POST','/employer/verification',proof(),201);
-  const own=await status(c);
-  const row=(await admin.request('GET','/admin/verifications')).find(row=>own.documents.some(d=>d.id===row.identityId));
-  for(const key of [row.identityId,row.businessId]) assert.match(await admin.request('GET','/admin/documents/'+key),/^%PDF/);
-  await admin.request('PATCH','/admin/verifications/'+row.id,{status:'VERIFIED'},204);
-  await admin.request('GET','/admin/documents/'+row.identityId,null,404);
-  assert.equal((await status(c)).status,'VERIFIED');
+for (const state of ['CORRECTION_REQUESTED','REJECTED']) {
+  const pending=await pendingFor(employer);
+  assert.equal(pending.documents.length,3);
+  const doc='/admin/documents/'+pending.documents[0].id;
+  await s.request('GET',doc,null,403);
+  await e.request('GET',doc,null,401);
+  const decision='/admin/verifications/'+pending.id;
+  await admin.request('PATCH',decision,{status:state},400);
+  await admin.request('PATCH',decision,{status:state,reason:'Submit the current registration.'},204);
+  const review=await e.request('POST','/auth/login',employer);
+  assert.equal(review.verification.status,state);
+  assert.equal(review.verification.reason,'Submit the current registration.');
+  assert.ok(!review.token && review.resubmitToken);
+  await admin.request('GET',doc,null,404);
+  const scoped=(method,path,body,expected)=>e.request(method,path,body,expected,true,review.resubmitToken);
+  for(const path of ['/profile','/admin/dashboard','/employer/applications','/employer/verification','/resumes/any/file'])
+    await scoped('GET',path,null,403);
+  await scoped('POST','/employer/jobs',{},403);
+  const updated=await proofs(e,state==='REJECTED' ? 8 : 3);
+  if (state==='REJECTED') {
+    await scoped('POST','/employer/verification',{...updated,uploads:{...updated.uploads,extra6:randomUUID()}},400);
+  }
+  await scoped('POST','/employer/verification',updated,201);
+  await scoped('POST','/employer/verification',updated,401);
 }
-console.log('PASS role separation, consent, rejection, resubmission, private documents, decisions and purge.');
+const finalRequest=await pendingFor(employer);
+assert.equal(finalRequest.documents.length,8);
+await approve(finalRequest);
+const alternative={...await proofs(other),identityType:'OTHER',gstRegistered:false,businessType:'TRADE',explanation:'Passport'};
+await register(other,secondEmployer,alternative);
+await approve(await pendingFor(secondEmployer));
+for (const [c,details] of [[e,employer],[other,secondEmployer]]) {
+  await c.request('POST','/auth/login',details);
+  assert.equal((await status(c)).status,'VERIFIED');
+  await c.request('GET','/admin/verifications',null,403);
+  await c.request('GET','/student/applications',null,403);
+}
+console.log('PASS mandatory proofs, consent, private uploads, duplicates, pending, corrections, rejection, restricted access, review and purge.');
 assert.equal((await e.request('GET','/profile')).company,'Example Tech');
 await s.request('PUT','/profile',{name:'Sam',college:'Example College',graduationYear:'2027'});
 assert.equal((await s.request('GET','/profile')).graduationYear,'2027');
@@ -311,8 +346,9 @@ await s.request('GET','/profile',null,401);
 await suspend(studentId,false);
 await s.request('POST','/auth/login',student);
 await other.request('PUT','/profile',{...profile,company:'New Company'});
-assert.equal((await status(other)).status,'NOT_SUBMITTED');
-await other.request('GET','/employer/resumes',null,403);
+await other.request('GET','/employer/resumes',null,401);
+await other.request('POST','/auth/refresh',null,204);
+assert.equal((await other.request('POST','/auth/login',secondEmployer)).verification.status,'NOT_SUBMITTED');
 console.log('PASS reporting, moderation, suspension, restoration and company identity changes.');
 await e.request('DELETE',path,null,204);
 await e.request('POST',screening,batch,404);
@@ -330,4 +366,20 @@ await s.request('GET','/profile',null,401);
 await s.request('POST','/auth/refresh',null,204);
 await s.request('POST','/auth/login',student);
 assert.equal((await s.request('GET','/profile')).name,'Sam');
+const changed=randomUUID();
+const change={currentPassword:password,newPassword:changed,confirmPassword:changed};
+const pathPassword='/auth/employer/password';
+await s.request('POST',pathPassword,change,403);
+await e.request('POST',pathPassword,{...change,currentPassword:'incorrect'},400);
+await e.request('POST',pathPassword,{...change,confirmPassword:'different'},400);
+const previousSession=e.cookies.get('sb_refresh');
+await e.request('POST',pathPassword,change,204);
+await e.request('GET','/profile',null,401);
+await e.request('GET','/auth/csrf');
+e.cookies.set('sb_refresh',previousSession);
+await e.request('POST','/auth/refresh',null,204);
+await e.request('POST','/auth/login',employer,401);
+await e.request('POST','/auth/login',{...employer,password:changed});
+assert.equal((await status(e)).status,'VERIFIED');
+console.log('PASS password confirmation, current password, revocation and login with the new password.');
 console.log('PASS accounts, sessions, profiles, ownership, validation, PDF analysis, matching, guidance, vacancies, applications, bulk screening, ranking, analytics and shortlists.');

@@ -15,8 +15,8 @@ public class SkillBridge {
             System.out.print(new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(12).encode(input));
             return;
         }
-        if (args.length == 1 && (args[0].equals("--extract-pdf") || args[0].equals("--validate-pdf"))) {
-            PdfTextExtractor.runWorker(args[0].equals("--validate-pdf"));
+        if (args.length == 1 && (args[0].equals("--extract-pdf") || args[0].equals("--validate-pdf") || args[0].equals("--validate-proof"))) {
+            PdfTextExtractor.runWorker(!args[0].equals("--extract-pdf"),args[0].equals("--validate-proof"));
             return;
         }
         SpringApplication.run(SkillBridge.class, args);

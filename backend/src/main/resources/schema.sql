@@ -26,7 +26,9 @@ CREATE TABLE IF NOT EXISTS employer_profiles (
     industry VARCHAR(100) DEFAULT '',
     location VARCHAR(100) DEFAULT '',
     website VARCHAR(240) DEFAULT '',
-    verification_status ENUM('NOT_SUBMITTED','PENDING','VERIFIED','REJECTED') NOT NULL DEFAULT 'NOT_SUBMITTED',
+    mobile VARCHAR(16),
+    business_address VARCHAR(300),
+    verification_status ENUM('NOT_SUBMITTED','PENDING','VERIFIED','REJECTED','CORRECTION_REQUESTED') NOT NULL DEFAULT 'NOT_SUBMITTED',
     FOREIGN KEY (user_id) REFERENCES users(id)
 );
 

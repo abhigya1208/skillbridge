@@ -1,17 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { api } from './api';
+import { api, authenticate } from './api';
 import { Field, Icon, JobCard, Message, PortalHeading } from './ui';
 import { Candidate } from './Candidate';
 import { Vacancies } from './Vacancies';
 import { Applications, Resumes } from './Records';
-import { Verification } from './Verification';
+import { Verification, PasswordForm } from './Verification';
 import { VerifiedBadge } from './Trust';
 import { Screening } from './Screening.jsx';
 
 const studentFields = [['college','College',150],['course','Course'],['branch','Branch'],['graduationYear','Graduation year',4],['phone','Phone number',30],['skills','Skills',400]];
-const employerFields = [['company','Company name'],['designation','Designation'],['industry','Industry'],['location','Location'],['website','Company website',240]];
+const employerFields = [['company','Company name'],['mobile','Mobile number',13],['address','Business address',300],['designation','Designation'],['industry','Industry'],['location','Location'],['website','Company website',240]];
 
-function Profile({ data, employer, refresh, rename }) {
+function Profile({ data, employer, refresh, rename, login }) {
   const [form,setForm] = useState(data.profile);
   const [message,setMessage] = useState('');
   const [error,setError] = useState('');
@@ -20,13 +20,18 @@ function Profile({ data, employer, refresh, rename }) {
 
   async function save(event) {
     event.preventDefault();
-    if (employer && ['PENDING','VERIFIED'].includes(data.profile.verificationStatus) &&
+    if (employer &&
         fields.some(([key])=>(form[key]||'')!==(data.profile[key]||'')) &&
-        !window.confirm('Changing the reviewed profile requires a new verification. Your listings will be hidden and any pending proofs deleted. Continue?')) return;
+        !window.confirm('Changing your verified details signs you out and hides your listings until a new review. Continue?')) return;
     setBusy(true);
     setError('');
     try {
       const result = await api('/profile',{method:'PUT',body:form});
+      if (employer && result.verificationStatus!=='VERIFIED') {
+        await authenticate('logout');
+        login('EMPLOYER','Profile saved. Log in to submit documents for a new review.');
+        return;
+      }
       setForm(result);
       rename(result.name);
       setMessage('Profile updated.');
@@ -40,7 +45,8 @@ function Profile({ data, employer, refresh, rename }) {
     {employer && data.verification.status==='VERIFIED' && <div className="company-badge">{data.profile.company} <VerifiedBadge/></div>}
     <div className="field-grid">{fields.map(([key,label,max=100]) => <Field key={key} label={label}>
       <input name={key} value={form[key] || ''} maxLength={max} readOnly={key==='email'}
-        required={key==='name'||key==='company'} pattern={key==='graduationYear' ? '[0-9]{4}' : undefined}
+        required={key==='name'||key==='company'||(['mobile','address'].includes(key) && !!data.profile[key])}
+        pattern={key==='graduationYear' ? '[0-9]{4}' : key==='mobile' ? '([+]91)?[6-9][0-9]{9}' : undefined}
         onChange={e=>{ setForm({...form,[key]:e.target.value}); setMessage(''); }}/>
     </Field>)}</div>
     <Message error={error} success={message}/>
@@ -90,14 +96,11 @@ export function Dashboard({ employer, user, login, initialJob, jobs, loadJobs, r
   const request = useRef(0);
   const [data,setData] = useState(null);
   const [error,setError] = useState('');
-  const verified=data?.verification?.status==='VERIFIED';
-  const tabs = employer ? (verified ? ['Overview','Vacancies','Applicants','Resumes','Screening','Verification','My profile'] : ['Verification','My profile'])
+  const tabs = employer ? ['Overview','Vacancies','Applicants','Resumes','Screening','Verification','My profile']
     : ['Overview','Vacancies','My applications','My resumes','Resume analysis','My profile'];
 
   async function load() {
     const verification=employer ? await api('/employer/verification') : null;
-    if (employer && verification.status!=='VERIFIED')
-      return {profile:await api('/profile'),verification,applications:[],resumes:[],jobs:[]};
     const base = employer ? '/employer' : '/student';
     const [profile,applications,resumes,owned] = await Promise.all([
       api('/profile'),api(base+'/applications'),api(base+'/resumes'),employer ? api('/employer/jobs') : [],
@@ -110,11 +113,7 @@ export function Dashboard({ employer, user, login, initialJob, jobs, loadJobs, r
     setError('');
     try {
       const result = await load();
-      if (id===request.current) {
-        setData(result);
-        if (employer && result.verification.status!=='VERIFIED')
-          setTab(prev=>prev==='My profile' ? prev : 'Verification');
-      }
+      if (id===request.current) setData(result);
     } catch (err) {
       if (id===request.current) { setError(err.message); if (employer) setData(null); }
     }
@@ -162,7 +161,8 @@ export function Dashboard({ employer, user, login, initialJob, jobs, loadJobs, r
       {['Applicants','My applications'].includes(tab) && <Applications {...props}/>}
       {['Resumes','My resumes'].includes(tab) && <Resumes {...props}/>}
       {employer && tab==='Screening' && <Screening {...props}/>}
-      {tab==='My profile' && <Profile {...props} rename={rename}/>}
+      {employer && tab==='My profile' && <PasswordForm login={login}/>}
+      {tab==='My profile' && <Profile {...props} rename={rename} login={login}/>}
     </>}
   </main>;
 }

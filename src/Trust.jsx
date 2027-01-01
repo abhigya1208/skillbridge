@@ -76,7 +76,7 @@ export function ProofDownload({ id, admin=false, label }) {
   return <div><button type="button" className="download-link" onClick={getFile} disabled={busy}>{label}</button><Message error={error}/></div>;
 }
 
-export const statusText={NOT_SUBMITTED:'Not submitted', PENDING:'Pending', VERIFIED:'Verified', REJECTED:'Rejected', SUSPENDED:'Suspended', RESOLVED:'Resolved', DISMISSED:'Dismissed'};
+export const statusText={NOT_SUBMITTED:'Not submitted', PENDING:'Pending', VERIFIED:'Verified', REJECTED:'Rejected', CORRECTION_REQUESTED:'Corrections requested', SUSPENDED:'Suspended', RESOLVED:'Resolved', DISMISSED:'Dismissed'};
 
 export function Status({ value }) {
   return <span className={'count-label status-'+value}>{statusText[value] || value}</span>;

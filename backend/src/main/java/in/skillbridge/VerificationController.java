@@ -4,7 +4,7 @@ import java.security.Principal;
 import java.util.Map;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 @RestController
 @RequestMapping("/api")
@@ -17,26 +17,20 @@ class VerificationController {
 
     @PostMapping("/employer/verification")
     @ResponseStatus(HttpStatus.CREATED)
-    void submit(Principal user,@RequestParam String identityType,@RequestParam String businessType,
-                @RequestParam(defaultValue="") String explanation,@RequestParam(defaultValue="false") boolean consent,
-                @RequestParam MultipartFile identity,@RequestParam MultipartFile business) {
-        service.submit(user.getName(),identityType,businessType,explanation,consent,identity,business);
-    }
-
-    @GetMapping("/employer/verification/documents/{id}")
-    ResponseEntity<byte[]> own(Principal user,@PathVariable String id) {
-        return service.download(user.getName(),id,false);
+    void submit(JwtAuthenticationToken user,@RequestBody VerificationService.Submission form,
+                @RequestHeader("X-XSRF-TOKEN") String browser) {
+        service.resubmit(user.getName(),user.getToken().getClaimAsString("previous"),form,AuthController.hash(browser));
     }
 
     @GetMapping("/admin/documents/{id}")
     ResponseEntity<byte[]> admin(Principal user,@PathVariable String id) {
-        return service.download(user.getName(),id,true);
+        return service.download(user.getName(),id);
     }
 
-    record Decision(String status,String reason) {}
+    record Decision(String status,String reason,Boolean reviewed) {}
     @PatchMapping("/admin/verifications/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void decide(Principal user,@PathVariable String id,@RequestBody Decision form) {
-        service.decide(user.getName(),id,java.util.Objects.toString(form.status(),""),form.reason());
+        service.decide(user.getName(),id,java.util.Objects.toString(form.status(),""),form.reason(),Boolean.TRUE.equals(form.reviewed()));
     }
 }

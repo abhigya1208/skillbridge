@@ -97,7 +97,12 @@ function App() {
   const [jobs,setJobs] = useState([]);
   const [user,setUser] = useState(null);
   const [ready,setReady] = useState(false);
-  const [loginRole,login] = useState('');
+  const [loginRole,setLoginRole] = useState('');
+  const [loginMessage,setLoginMessage] = useState('');
+  function login(role,message='') {
+    setLoginRole(role);
+    setLoginMessage(message);
+  }
   const [error,setError] = useState('');
   const [sessionError,setSessionError] = useState('');
   const [epoch,setEpoch] = useState(0);
@@ -135,7 +140,7 @@ function App() {
   return <div className="app-shell">
     {path!=='/admin' && <Header {...{path,user,login,logout}}/>}
     {path==='/admin' && ready && <Admin {...{user,logout}}/>}
-    {loginRole && <AuthDialog initialRole={loginRole} onClose={()=>login('')} onSuccess={signedIn}/>}
+    {loginRole && <AuthDialog initialRole={loginRole} message={loginMessage} onClose={()=>login('')} onSuccess={signedIn}/>}
     {error && <div className="page-width notice error" role="alert">{error} <button onClick={loadJobs}>Retry</button></div>}
     {sessionError && <div className="page-width"><Message error={sessionError}/></div>}
     {path==='/' && <Landing jobs={jobs} user={user} login={login} onApply={()=>{ if (!user) login('STUDENT'); }}/>}

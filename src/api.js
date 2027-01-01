@@ -37,6 +37,7 @@ async function authRequest(action, form) {
     window.location.reload();
     throw new Error('Your account changed.');
   }
+  if (next?.verification) return next;
   session = next;
   if (action!=='refresh') accounts?.postMessage('changed');
   listener?.(session?.user || null);
@@ -47,6 +48,31 @@ export function authenticate(action, form) {
   // Serialize refreshes when several tabs share the rotating cookie.
   const run = () => authRequest(action, form);
   return navigator.locks ? navigator.locks.request('skillbridge-session',run) : run();
+}
+
+// Proofs are sent only after the candidate employer confirms the complete form.
+export async function submitVerification(details,verification,files,resubmitToken,progress) {
+  const {token}=await result(await fetch('/api/auth/csrf'));
+  const headers={'X-XSRF-TOKEN':token};
+  const uploads={};
+  for (const [kind,file] of Object.entries(files)) {
+    progress('Uploading document '+(Object.keys(uploads).length+1)+' of '+Object.keys(files).length+'…');
+    const body=new FormData();
+    body.set('file',file);
+    body.set('kind',kind);
+    body.set('consent',String(verification.consent));
+    const proof=await result(await fetch('/api/auth/verification/upload',{method:'POST',headers,body}));
+    uploads[kind]=proof.id;
+  }
+  progress('Submitting for review…');
+  const {email,password,confirmPassword,...contact}=details;
+  const submission={...contact,...verification,uploads};
+  headers['Content-Type']='application/json';
+  if (resubmitToken) headers.Authorization='Bearer '+resubmitToken;
+  await result(await fetch(resubmitToken ? '/api/employer/verification' : '/api/auth/register',{
+    method:'POST',headers,body:JSON.stringify(resubmitToken ? submission :
+      {role:'EMPLOYER',email,password,confirmPassword,verification:submission})
+  }));
 }
 
 export function restore() {

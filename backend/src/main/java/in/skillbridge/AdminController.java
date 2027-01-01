@@ -40,7 +40,8 @@ class AdminController {
     @GetMapping("/employers")
     List<?> employers() {
         return db.queryForList("""
-            SELECT u.id,u.name,u.email,u.suspended,e.company,e.designation,e.industry,e.location,e.website,
+            SELECT u.id,u.name,u.email,u.suspended,u.created_at AS registeredAt,e.mobile,e.business_address AS address,
+                   e.company,e.designation,e.industry,e.location,e.website,
                    e.verification_status AS verificationStatus
             FROM users u JOIN employer_profiles e ON e.user_id=u.id WHERE u.role='EMPLOYER'
             AND u.password_hash IS NOT NULL ORDER BY u.created_at DESC,u.id
@@ -49,16 +50,23 @@ class AdminController {
 
     @GetMapping("/verifications")
     List<?> requests() {
-        return db.queryForList("""
+        var requests=db.queryForList("""
             SELECT v.id,v.employer_id AS employerId,u.name,u.email,e.company,e.designation,e.location,e.industry,e.website,
+                u.created_at AS registeredAt,e.mobile,e.business_address AS address,v.status,
                 v.identity_type AS identityType,v.business_type AS businessType,v.explanation,
-                v.consent_at AS submittedAt,v.expires_at AS expiresAt,i.id AS identityId,b.id AS businessId
+                v.consent_at AS submittedAt,v.expires_at AS expiresAt
             FROM employer_verifications v JOIN employer_profiles e ON e.user_id=v.employer_id
             JOIN users u ON u.id=e.user_id
-            JOIN verification_documents i ON i.request_id=v.id AND i.kind='identity'
-            JOIN verification_documents b ON b.request_id=v.id AND b.kind='business'
             WHERE v.status='PENDING' AND v.expires_at>NOW(3) AND u.suspended=FALSE ORDER BY v.consent_at
             """);
+        var files=db.queryForList("""
+            SELECT d.id,d.request_id,d.kind FROM verification_documents d
+            JOIN employer_verifications v ON d.request_id=v.id JOIN users u ON u.id=v.employer_id
+            WHERE v.status='PENDING' AND v.expires_at>NOW(3) AND u.suspended=FALSE
+            ORDER BY FIELD(d.kind,'identity','pan','business')=0,FIELD(d.kind,'identity','pan','business'),d.kind
+            """).stream().collect(java.util.stream.Collectors.groupingBy(row->row.get("request_id")));
+        for (var row:requests) row.put("documents",files.getOrDefault(row.get("id"),List.of()));
+        return requests;
     }
 
     @GetMapping("/students")

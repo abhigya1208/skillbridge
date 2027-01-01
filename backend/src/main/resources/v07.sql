@@ -15,7 +15,7 @@ DEALLOCATE PREPARE sb_change;
 
 SET @sb_ddl = IF(EXISTS (SELECT 1 FROM information_schema.columns
     WHERE table_schema=DATABASE() AND table_name='employer_profiles' AND column_name='verification_status'),
-    'DO 0', 'ALTER TABLE employer_profiles ADD COLUMN verification_status ENUM(''NOT_SUBMITTED'',''PENDING'',''VERIFIED'',''REJECTED'') NOT NULL DEFAULT ''NOT_SUBMITTED''');
+    'DO 0', 'ALTER TABLE employer_profiles ADD COLUMN verification_status ENUM(''NOT_SUBMITTED'',''PENDING'',''VERIFIED'',''REJECTED'',''CORRECTION_REQUESTED'') NOT NULL DEFAULT ''NOT_SUBMITTED''');
 PREPARE sb_change FROM @sb_ddl;
 EXECUTE sb_change;
 DEALLOCATE PREPARE sb_change;
@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS employer_verifications (
     explanation VARCHAR(500),
     consent_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     expires_at TIMESTAMP(3) NOT NULL,
-    status ENUM('PENDING','VERIFIED','REJECTED','EXPIRED','WITHDRAWN') NOT NULL DEFAULT 'PENDING',
+    status ENUM('PENDING','VERIFIED','REJECTED','EXPIRED','WITHDRAWN','CORRECTION_REQUESTED') NOT NULL DEFAULT 'PENDING',
     reason VARCHAR(500),
     reviewed_at TIMESTAMP(3),
     reviewer_id VARCHAR(36),
@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS employer_verifications (
 CREATE TABLE IF NOT EXISTS verification_documents (
     id VARCHAR(36) PRIMARY KEY,
     request_id VARCHAR(36) NOT NULL,
-    kind ENUM('identity','business') NOT NULL,
+    kind VARCHAR(16) NOT NULL,
     media_type VARCHAR(30) NOT NULL,
     ciphertext MEDIUMBLOB NOT NULL,
     UNIQUE (request_id,kind),

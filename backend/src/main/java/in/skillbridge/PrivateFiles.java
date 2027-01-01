@@ -59,10 +59,10 @@ class PrivateFiles {
         try {
             byte[] bytes=file.getBytes();
             if (name.endsWith(".pdf")) {
-                pdf.validate(new ByteArrayInputStream(bytes),name);
+                pdf.validateProof(new ByteArrayInputStream(bytes),name);
                 return new Upload("application/pdf",bytes);
             }
-            String type=name.endsWith(".png") ? "png" : name.matches(".*\\.jpe?g") ? "jpeg" : "";
+            String type=name.matches(".*\\.jpe?g") ? "jpeg" : "";
             if (type.isEmpty()) throw invalid();
             try (var in=new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes))) {
                 var readers=ImageIO.getImageReaders(in);
@@ -84,6 +84,6 @@ class PrivateFiles {
     }
 
     private ResponseStatusException invalid() {
-        return new ResponseStatusException(HttpStatus.BAD_REQUEST,"Use a valid PDF, JPG or PNG up to 4 MB per document. Images must be at most 12 megapixels.");
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST,"Use a valid PDF, JPG or JPEG up to 4 MB per document. Images must be at most 12 megapixels.");
     }
 }
