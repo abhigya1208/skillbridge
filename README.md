@@ -9,14 +9,19 @@ Students can compare a PDF resume with a vacancy or a pasted description, save C
 
 ## Start on the configured Windows computer
 
-Open the project folder containing `package.json` and `backend` in VS Code. Select **Terminal → New Terminal** and use PowerShell. If the website is already running, open the link below. Stop the running services before reinstalling dependencies or starting a second copy.
+Open the project folder containing `package.json` and `backend` in VS Code. Select **Terminal → New Terminal** and use PowerShell. On a fresh checkout or after a dependency change, run `npm.cmd ci` once with the app stopped.
+
+For the complete website, run this command in one terminal.
 
 ```powershell
-npm.cmd ci
-npm.cmd run dev
+npm.cmd start
 ```
 
-The first command installs the versions in `package-lock.json`. Run it on a fresh checkout and after dependency changes. For later starts, use just `npm.cmd run dev`. One terminal is enough. Wait for Vite to print the address.
+Wait for **SkillBridge AI is running at http://127.0.0.1:4173**, then open [the website](http://127.0.0.1:4173/). Spring Boot serves the built React frontend and the API on this one port. The [admin portal](http://127.0.0.1:4173/#/admin) uses the same server.
+
+To stop, press **Ctrl+C** in that terminal. If Windows asks `Terminate batch job (Y/N)?`, enter **Y**. Wait for the PowerShell prompt, then run `npm.cmd start` again to restart.
+
+For live frontend editing, use `npm.cmd run dev` instead. The following addresses apply to development mode.
 
 | Service | Local address |
 | --- | --- |
@@ -177,9 +182,9 @@ npm.cmd run frontend
 
 Open [SkillBridge AI](http://127.0.0.1:5173). A response of `[]` from [/api/jobs](http://127.0.0.1:8080/api/jobs) means the connection works and no open vacancies exist. Use the address printed by Vite if it chose another port.
 
-For a local presentation with the frontend packaged into Spring Boot, first stop the development services. In the configured backend terminal, run `npm.cmd start` and open [http://127.0.0.1:4173](http://127.0.0.1:4173). This uses the same database. It is a local build.
+For a local presentation with the frontend packaged into Spring Boot, run `npm.cmd start` in the configured backend terminal and open [http://127.0.0.1:4173](http://127.0.0.1:4173). This uses the same database.
 
-If you prefer direct Maven commands on a standard installation with the variables set, the two backend commands are
+For a manual Maven build on a standard installation with the variables set, use the following commands. Stop this manually launched JVM before another Maven build because it opens the JAR directly in `backend/target`.
 
 ```powershell
 mvn.cmd -f backend/pom.xml clean package
@@ -189,6 +194,8 @@ java -jar backend/target/skillbridge.jar --server.port=8080
 ### 6. Stop and restart
 
 Press **Ctrl+C** in the running terminal. With two terminals, stop each service separately. Confirm termination if the Windows shell asks. The local MySQL service can stay running. To restart, rerun the chosen start command in the configured terminal. Changes to Java, server environment variables or SQL require a backend restart. Vite reloads React edits automatically.
+
+The npm launchers run each Spring Boot process from its own temporary copy of the JAR. This leaves Maven's `backend/target` directory available for the next clean build. The launcher removes its copy on normal shutdown. Let one build finish before starting another in the same checkout.
 
 ## Verification and moderation
 
@@ -287,7 +294,8 @@ Use a private staging environment and synthetic data first. The hosted services 
 | npm or Maven cannot download packages | Check internet or proxy access. Retry `npm.cmd ci` or the Maven command. Keep the lockfile. |
 | MySQL connection refused | Check the Windows service and port. Run `Test-NetConnection 127.0.0.1 -Port 3306` or use 3317 on the configured computer. |
 | Access denied or unknown database | Verify the schema, account grants and password using `mysql -h 127.0.0.1 -P 3306 -u skillbridge -p skillbridge`. Set the variables in the backend terminal. |
-| Port in use or JAR locked | Stop the previous Spring process before rebuilding. Check `Get-NetTCPConnection -State Listen -LocalPort 8080,5173`. For a different API port set `$env:PORT = '8081'` and, if Vite is separate, `$env:SKILLBRIDGE_API = 'http://127.0.0.1:8081'` in its terminal. |
+| Port in use | Check `Get-NetTCPConnection -State Listen -LocalPort 4173,8080,5173`. Use the existing server or press Ctrl+C in its terminal before restarting. For a different API port set `$env:PORT = '8081'` and, if Vite is separate, `$env:SKILLBRIDGE_API = 'http://127.0.0.1:8081'` in its terminal. |
+| Maven cannot delete `backend/target/skillbridge.jar` | Stop any older launcher or direct `java -jar backend/target/skillbridge.jar` process for this checkout with Ctrl+C. Wait for the prompt and use `npm.cmd start`. Avoid ending unrelated Java processes. |
 | Website opens but API fails | Check `/api/jobs` directly on 8080, wait for Spring startup and verify the Vite proxy. Use one hostname throughout. |
 | Cannot sign in | Check the selected role, email and cookies. Allow a minute after repeated attempts. Use separate browser profiles for different accounts. |
 | Upload or parsing rejected | Check size, format, page count, encryption and selectable text. Export a fresh PDF and retry. An inaccessible saved file can also indicate a changed `RESUME_DIR`. |

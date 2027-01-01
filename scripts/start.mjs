@@ -1,6 +1,7 @@
 // Local development launcher. All API requests are served by Spring Boot.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmdirSync, unlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { parseEnv } from 'node:util';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -45,31 +46,57 @@ if (local) {
     if (!await listening(3317)) throw new Error('MySQL could not start. Check '+join(root,'mysql.log'));
   }
 }
-if (await listening(port)) throw new Error('Port '+port+' is already in use. Stop the other server or set PORT.');
+if (await listening(port)) {
+  console.error('Port '+port+' is already in use. Check '+server+' or stop the existing server with Ctrl+C before restarting.');
+  process.exit(1);
+}
 console.log('Building the Spring Boot API…');
 const build = spawnSync('mvn -q -f backend/pom.xml clean package',{shell:true,env,stdio:'inherit',windowsHide:true});
 if (build.error) throw build.error;
 if (build.status!==0) process.exit(build.status || 1);
 
 const java = env.JAVA_HOME ? join(env.JAVA_HOME,'bin','java') : 'java';
-const app = spawn(java,['-jar','backend/target/skillbridge.jar','--server.port='+port],{
+// A running JVM locks its JAR on Windows. Keep Maven's target free for the next build.
+const runDir = mkdtempSync(join(tmpdir(),'skillbridge-'));
+const jar = join(runDir,'skillbridge.jar');
+process.once('exit',()=>{
+  try {
+    if (existsSync(jar)) unlinkSync(jar);
+    rmdirSync(runDir);
+  } catch { console.warn('Could not remove this run’s temporary files in '+runDir); }
+});
+copyFileSync('backend/target/skillbridge.jar',jar);
+const app = spawn(java,['-jar',jar,'--server.port='+port],{
   env: {...env,...secrets}, stdio:'inherit',windowsHide:true
 });
-let vite;
-app.on('exit',code=>{ vite?.kill(); process.exitCode = code || 0; });
-for (let i=0; i<120 && app.exitCode===null && !await listening(port); i++) await wait(500);
-if (app.exitCode===null) {
+let vite, stopping = false;
+function stop() {
+  if (stopping) return;
+  stopping = true;
+  vite?.kill();
+  app.kill();
+}
+// Register before waiting for Spring so Ctrl+C also works during startup.
+for (const signal of ['SIGINT','SIGTERM','SIGHUP']) process.on(signal,stop);
+app.on('exit',code=>{
+  if (!stopping) process.exitCode = code ?? 1;
+  stop();
+});
+for (let i=0; i<120 && !stopping && !await listening(port); i++) await wait(500);
+if (!stopping) {
   if (!await listening(port)) {
-    app.kill();
-    throw new Error('The API did not start within one minute. Check the Spring Boot logs.');
-  }
-  if (dev) {
+    stop();
+    console.error('The API did not start within one minute. Check the Spring Boot logs.');
+    process.exitCode = 1;
+  } else if (dev) {
     const frontendEnv = Object.fromEntries(Object.entries(env).filter(([key]) =>
       !/^(DB_|SPRING_|GEMINI_|RESUME_DIR$)/i.test(key)));
     vite = spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1'],{
       env:{...frontendEnv,SKILLBRIDGE_API:server},stdio:'inherit',windowsHide:true
     });
-    vite.on('exit',()=>app.kill());
+    vite.on('exit',code=>{
+      if (!stopping) process.exitCode = code ?? 1;
+      stop();
+    });
   } else console.log('SkillBridge AI is running at '+server);
 }
-for (const signal of ['SIGINT','SIGTERM']) process.on(signal,()=>{ vite?.kill();app.kill(); });
