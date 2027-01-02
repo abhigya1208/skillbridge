@@ -55,14 +55,14 @@ function ReportDialog({ job, close, sent }) {
   </dialog>;
 }
 
-export function ProofDownload({ id, admin=false, label }) {
+export function ProofDownload({ id, label }) {
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   async function getFile() {
     setBusy(true);
     setError('');
     try {
-      const blob=await api((admin ? '/admin' : '/employer/verification')+'/documents/'+id,{download:true});
+      const blob=await api('/admin/documents/'+id,{download:true});
       const bytes=new Uint8Array(await blob.slice(0,1).arrayBuffer());
       const ext=bytes[0]===37 ? 'pdf' : bytes[0]===137 ? 'png' : 'jpg';
       const a=document.createElement('a');

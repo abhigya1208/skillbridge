@@ -9,7 +9,7 @@ const sections = {
   students:'Students', jobs:'Job Vacancies', reports:'Reports',
 };
 const categories={FAKE_JOB:'Fake vacancy',SUSPICIOUS_EMPLOYER:'Suspicious employer',FEES:'Recruitment fees',MISLEADING:'Misleading description',OTHER:'Other suspicious activity'};
-const proofTypes={MASKED_AADHAAR:'Masked Aadhaar',PAN:'PAN',UDYAM:'Udyam registration',REGISTRATION:'Registration certificate',GST:'GST registration',OTHER:'Other'};
+const proofTypes={MASKED_AADHAAR:'Masked Aadhaar',PAN:'PAN',UDYAM:'Udyam registration',REGISTRATION:'Registration certificate',GST:'GST registration',SHOP:'Shop and Establishment registration',TRADE:'Trade licence',PARTNERSHIP:'Partnership deed',OTHER:'Other'};
 const date=value=>new Date(value).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
 
 function Brand() {
@@ -110,7 +110,7 @@ function Management({ section, setSection }) {
         <Field label="Search"><input type="search" placeholder="Search by name, company or email" value={search} onChange={e=>setSearch(e.target.value)}/></Field>
         <span className="count-label">{rows.length} {rows.length===1 ? 'record' : 'records'}</span>
       </div>
-      {section==='verifications' && <p className="muted">Review both documents before approving. Delete local copies after review. A decision permanently deletes the server copies.</p>}
+      {section==='verifications' && <p className="muted">Download and review every document before approving. Delete local copies after review. A decision, including a correction request, deletes the server copies.</p>}
       {!rows.length && <p className="empty-state panel">{search ? 'No matching records.' : 'No records to show.'}</p>}
       {rows.map(row=><article className="panel admin-record" key={row.id}>
         <Record {...{section,row,busy,act}}/>
@@ -139,7 +139,8 @@ function Summary({ data, open }) {
 }
 
 function Record({ section, row, busy, act }) {
-  const [rejecting,setRejecting]=useState(false);
+  const [decision,setDecision]=useState('');
+  const [reviewed,setReviewed]=useState(false);
   const [reason,setReason]=useState('');
   const accountId=row.employerId || row.id;
   const target=row.company || row.name;
@@ -152,30 +153,43 @@ function Record({ section, row, busy, act }) {
   const remove=<button className="secondary-button danger" disabled={busy}
     onClick={()=>act('jobs/'+(row.jobId || row.id),null,'Vacancy removed.','Remove “'+row.title+'”? Existing applications will be retained.')}>Remove vacancy</button>;
 
-  if (section==='verifications') return <>
-    <div className="record-title"><h2>{row.company}</h2><Status value="PENDING"/></div>
-    <p>{row.name} · {row.email}</p>
-    <p className="muted">{[row.designation,row.location,row.industry,row.website].filter(Boolean).join(' · ')}</p>
-    <p className="sample-note">Consent recorded {date(row.submittedAt)} · Expires {date(row.expiresAt)}</p>
-    <div className="proof-links">
-      <ProofDownload admin id={row.identityId} label={'Identity proof · '+proofTypes[row.identityType]}/>
-      <ProofDownload admin id={row.businessId} label={'Business proof · '+proofTypes[row.businessType]}/>
-    </div>
-    {row.explanation && <p className="summary-description">{row.explanation}</p>}
-    {rejecting && <Field label="Rejection reason" hint="Explain what needs correction. Omit identity numbers.">
-      <textarea rows="3" value={reason} onChange={e=>setReason(e.target.value)} maxLength={500}/></Field>}
-    <div className="actions">
-      {rejecting ? <>
-        <button disabled={busy || !reason.trim()} className="primary-button" onClick={()=>act('verifications/'+row.id,
-          {status:'REJECTED',reason},'Request rejected.','Reject this request and send the reason to the employer?')}>Confirm rejection</button>
-        <button disabled={busy} className="secondary-button" onClick={()=>setRejecting(false)}>Cancel</button>
-      </> : <>
-        <button className="primary-button" disabled={busy} onClick={()=>act('verifications/'+row.id,
-          {status:'VERIFIED'},'Employer verified.','Confirm that you reviewed both proofs and approve '+row.company+'?')}>Approve</button>
-        <button className="secondary-button danger" disabled={busy} onClick={()=>setRejecting(true)}>Reject</button>
-      </>}
-    </div>
-  </>;
+  if (section==='verifications') {
+    const labels={identity:'Identity proof · '+proofTypes[row.identityType],pan:'PAN card',business:'Business proof · '+proofTypes[row.businessType]};
+    const complete=Object.keys(labels).every(kind=>row.documents.some(doc=>doc.kind===kind));
+    const correcting=decision==='CORRECTION_REQUESTED';
+    return <>
+      <div className="record-title"><h2>{row.company}</h2><Status value={row.status}/></div>
+      <p>{[row.name,row.email,row.mobile].filter(Boolean).join(' · ')}</p>
+      {row.address && <p>{row.address}</p>}
+      <p className="muted">{[row.designation,row.location,row.industry,row.website].filter(Boolean).join(' · ')}</p>
+      <p className="sample-note">Registered {date(row.registeredAt)} · Consent recorded {date(row.submittedAt)} · Expires {date(row.expiresAt)}</p>
+      <div className="proof-links">
+        {row.documents.map(doc=><ProofDownload key={doc.id} id={doc.id}
+          label={labels[doc.kind] || 'Supporting document '+doc.kind.slice(-1)}/>)}
+      </div>
+      {row.explanation && <p className="summary-description">{row.explanation}</p>}
+      {!complete && <p className="notice error">This earlier request lacks separate mandatory documents. Request a complete set before approval.</p>}
+      {decision ? <Field label={correcting ? 'Documents to correct or add' : 'Rejection reason'} hint="Explain what is needed. Omit identity numbers. The employer must resubmit the full set.">
+        <textarea rows="3" value={reason} onChange={e=>setReason(e.target.value)} maxLength={500}/></Field> :
+        complete && <label className="consent-line"><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)}/>
+          I reviewed all documents and confirmed that no full Aadhaar number is visible.
+          {row.identityType==='MASKED_AADHAAR' && ' I verified the secure QR signature using a UIDAI-approved method.'}
+        </label>}
+      <div className="actions">
+        {decision ? <>
+          <button disabled={busy || !reason.trim()} className="primary-button" onClick={()=>act('verifications/'+row.id,
+            {status:decision,reason},correcting ? 'Corrections requested.' : 'Request rejected.',
+            'Send this feedback and delete the current documents?')}>{correcting ? 'Send request' : 'Confirm rejection'}</button>
+          <button disabled={busy} className="secondary-button" onClick={()=>{setDecision('');setReason('');}}>Cancel</button>
+        </> : <>
+          <button className="primary-button" disabled={busy || !complete || !reviewed} onClick={()=>act('verifications/'+row.id,
+            {status:'VERIFIED',reviewed},'Employer verified.','Approve '+row.company+' and delete the submitted documents?')}>Approve</button>
+          <button className="secondary-button" disabled={busy} onClick={()=>setDecision('CORRECTION_REQUESTED')}>Request corrections</button>
+          <button className="secondary-button danger" disabled={busy} onClick={()=>setDecision('REJECTED')}>Reject</button>
+        </>}
+      </div>
+    </>;
+  }
 
   if (section==='reports') return <>
     <div className="record-title"><h2>{categories[row.category]}</h2><Status value={row.status}/></div>
@@ -207,6 +221,7 @@ function Record({ section, row, busy, act }) {
       {suspended ? <Status value="SUSPENDED"/> : row.company ? <Status value={row.verificationStatus}/> : <span className="count-label">Active</span>}
     </div>
     <p>{row.company && row.name+' · '}{row.email}</p>
+    {row.company && <p className="muted">{[row.mobile,row.address,'Registered '+date(row.registeredAt)].filter(Boolean).join(' · ')}</p>}
     <p className="muted">{[row.designation,row.industry,row.location,row.website,row.college,row.course].filter(Boolean).join(' · ')}</p>
     <div className="actions">{accountButton}</div>
   </>;

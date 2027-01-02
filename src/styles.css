@@ -323,9 +323,22 @@ h1, h2, h3, h4, p { margin: 0; }
 .report-link:hover { text-decoration: underline; }
 .account-dialog > .muted { margin: 5px 0 14px; }
 .account-dialog .actions { margin-top: 0; }
-.verification-form { margin-top: 20px; }
-.verification-form input[type=file] { font-size: 13px; padding: 8px; }
-.verification-form ::file-selector-button { background: #eef3e9; padding: 6px 10px; color: var(--green-dark); margin-right: 8px; border-radius: 5px; font-weight: 600; cursor: pointer; }
+.account-dialog.employer-signup { width: min(620px,calc(100% - 28px)); max-height: 92dvh; overflow-y: auto; }
+.employer-signup .field-grid { margin-top: 0; }
+.verification-form, .review-result { margin-top: 16px; }
+.review-result .count-label { justify-self: start; }
+.verification-form .actions .primary-button { width: auto; flex: 1; }
+.verification-form fieldset, .proof-slot, .proof-choice { min-width: 0; }
+.proof-slot { padding: 10px 0; border-bottom: 1px solid var(--line); display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; justify-content: space-between; }
+.proof-choice { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; font-size: 13px; }
+.proof-name { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.choose-proof { position: relative; overflow: hidden; background: #eef3e9; padding: 6px 10px; color: var(--green-dark); border-radius: 5px; font-weight: 600; }
+.choose-proof:focus-within { outline: 2px solid var(--green); }
+.choose-proof input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.password-panel { margin-bottom: 16px; }
+.password-panel summary { cursor: pointer; font-weight: 600; color: var(--green); }
+.password-panel form { margin-top: 16px; max-width: 480px; }
+.status-CORRECTION_REQUESTED { color: #72502d; background: #faf2df; }
 .consent-line { font-size: 14px; display: flex; align-items: start; gap: 9px; }
 .consent-line input { flex: none; accent-color: var(--green); width: 16px; height: 16px; margin-top: 3px; }
 .form-panel .inbox-heading + p, .form-panel > .muted + .muted { margin: 12px 0; }
