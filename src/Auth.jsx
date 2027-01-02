@@ -14,7 +14,7 @@ export function AuthDialog({ initialRole, message, onClose, onSuccess }) {
   const [review,setReview] = useState(null);
   const [step,setStep] = useState('account');
   const status=review?.verification;
-  const registering=role==='EMPLOYER' && (signup || review?.resubmitToken);
+  const registering=role==='EMPLOYER' && (signup || !!review?.resubmitToken);
   useEffect(()=>{ ref.current.showModal(); },[]);
   useEffect(()=>{ ref.current.scrollTop=0; },[step,signup,role]);
 

@@ -50,7 +50,7 @@ export function authenticate(action, form) {
   return navigator.locks ? navigator.locks.request('skillbridge-session',run) : run();
 }
 
-// Proofs are sent only after the candidate employer confirms the complete form.
+// Send each proof only after the employer confirms the complete form.
 export async function submitVerification(details,verification,files,resubmitToken,progress) {
   const {token}=await result(await fetch('/api/auth/csrf'));
   const headers={'X-XSRF-TOKEN':token};

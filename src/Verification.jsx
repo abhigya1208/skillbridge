@@ -113,7 +113,7 @@ export function ProofForm({details,token,busy,setBusy,back,done}) {
         {business && slot('business',gst==='yes' ? 'GST registration certificate' : 'Business proof')}
         {extras.filter(kind=>files[kind] || kind===free).map(kind=>slot(kind,'Supporting document '+kind.slice(-1)+' (optional)',true))}
       </div>
-      <p className="sample-note">Previews stay on this device. After submission, the admin reviews encrypted files for verification only. We delete them at a decision or after 30 days. Incomplete uploads expire after 30 minutes. Use synthetic files for demos.</p>
+      <p className="sample-note">Previews stay on this device. We encrypt uploads. Only the admin can review them for verification. We delete them at a decision or after 30 days. Incomplete uploads expire after 30 minutes. Use synthetic files for demos.</p>
       <label className="consent-line"><input type="checkbox" name="consent" required checked={consent} onChange={e=>setConsent(e.target.checked)}/>
         I consent to storage and manual review for employer verification. I have masked unnecessary details and included no full Aadhaar numbers.
       </label>

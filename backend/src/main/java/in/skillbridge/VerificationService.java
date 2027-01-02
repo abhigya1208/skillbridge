@@ -194,6 +194,8 @@ class VerificationService {
         db.update("""
             UPDATE employer_verifications SET status=?,reason=?,reviewed_at=NOW(3),reviewer_id=?,explanation=NULL WHERE id=?
             """,decision,note,actor,id);
+        // Even a session from the previous V07 workflow must not become a portal session on approval.
+        db.update("UPDATE refresh_tokens SET revoked=TRUE WHERE user_id=? AND revoked=FALSE",owners.getFirst());
         db.update("UPDATE employer_profiles SET verification_status=? WHERE user_id=?",decision,owners.getFirst());
         purge(id);
         audit.record(actor,"VERIFICATION_"+decision,id);

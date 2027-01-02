@@ -88,16 +88,19 @@ GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, REFERENCES, INDEX
 EXIT;
 ```
 
-For a **new database**, start Spring Boot after step 4. It runs `schema.sql`, `v07.sql` and `skills.sql` in order. No demo accounts or sample vacancies are added.
+For a **new database**, start Spring Boot after step 4. It runs `schema.sql`, `v07.sql`, `employer-registration.sql` and `skills.sql` in order. No demo accounts or sample vacancies are added.
 
-**Upgrading V06** • Stop the old app. Make a restorable backup of the database and the private resume directory. Keep both outside the checkout. The V06 application account normally lacks `ALTER`. Run the following once as the database administrator in the MySQL client, replacing the path with the absolute path to your checkout. Use forward slashes.
+**Upgrading from V06 or an earlier V07 build**
+
+Stop the old app. Make a restorable backup of the database and the private resume directory. Keep both outside the checkout. The local application account normally lacks `ALTER`. Run the following once as the database administrator in the MySQL client, replacing the path with the absolute path to your checkout. Use forward slashes.
 
 ```sql
 USE skillbridge;
 SOURCE C:/path/to/skillbridge/backend/src/main/resources/v07.sql
+SOURCE C:/path/to/skillbridge/backend/src/main/resources/employer-registration.sql
 ```
 
-The migration checks for existing columns and tables, so it can run again at startup. It extends `users` with an admin role and suspension flag, adds `employer_profiles.verification_status`, `jobs.removed_by_admin` and optional `resumes.private_content`, and creates `employer_verifications`, `verification_documents`, `reports` and `admin_audit_logs`. It keeps application history and existing files. All existing employers start as **Not submitted**. Their open jobs stay hidden until approval. A vacancy with an older company name must be updated to match the reviewed profile. Legacy sample jobs remain excluded.
+Both scripts can run again at startup. V06 employers begin unverified. Existing V07 approvals, login credentials, applications, vacancies and prior decisions are preserved. The second script adds mobile and business address fields, a correction status, multiple document slots and the encrypted `verification_uploads` table. Older pending requests with only two documents remain visible to the admin. Use **Request corrections** to obtain the complete set before approval. Keep the existing `VERIFICATION_KEY` and resume directory. Stop any older backend before using the updated schema.
 
 ### 4. Configure the backend terminal
 
@@ -199,20 +202,30 @@ The npm launchers run each Spring Boot process from its own temporary copy of th
 
 ## Verification and moderation
 
-- Employers can sign in, edit their profile and see verification progress before approval. Complete the name, company, designation and location. Choose a government ID and business proof, explain any alternative document and give consent. Use **synthetic files for demonstrations**. When using masked Aadhaar, conceal the first eight digits before upload. The portal does not automatically redact scans. Omit identity numbers from text fields.
-- Upload two PDF, JPG or PNG files, up to 4 MB each. The backend validates file content, checks PDFs in a worker and decodes and re-encodes images. Images are limited to 12 megapixels. Treat all incoming files as untrusted and review them in an updated, isolated viewer.
-- **Pending** files are encrypted with AES-GCM in MySQL. Only the submitting employer and admin can download them through authenticated endpoints. The admin must open both proofs before approval. Reject with a reason if information is missing or unmasked. **Rejected** employers can correct the issue and resubmit both documents.
-- A decision, withdrawal following a profile change or expiry removes the files and alternative explanation from the active database. Pending requests expire after 30 days. Downloads stop at expiry. A cleanup task runs on startup and every minute while the service runs. Reviewers must delete local downloads after review. Protect backups and expire backup copies under a defined retention schedule.
-- **Verified** employers can publish directly, review applications and screen resumes. Changing the name, company, website, designation, location or industry requires fresh verification. The badge records a manual document review. It gives no guarantee about an individual job.
-- **Suspended** users lose access and must sign in again after restoration. An employer's prior verification state is preserved unless a pending request expires. Suspension hides vacancies. Admin removal keeps application history and prevents the employer reopening that job.
+### Employer registration and access
+
+1. Open **Employer → Login / Sign Up → Sign up**. Enter the contact name, email, Indian mobile number (10 digits with optional +91), business name, business address, password and confirmation. This first step creates no account.
+2. Choose a government photo ID. A masked Aadhaar is optional. You can use another government photo ID and describe it briefly. Supply a PAN card separately. Choose **Yes** for GST registration and provide a GST certificate, or choose **No** and supply Udyam, company registration, Shop and Establishment registration, trade licence, partnership deed or another business existence proof. Describe other proofs without identity numbers.
+3. Select **three to eight files**. Each required proof has its own field. You can add up to five supporting documents. Only PDF, JPG and JPEG files up to 4 MB each are supported. Images are limited to 12 megapixels. Preview, replace or remove files on your device before consenting and submitting.
+4. The backend receives the files individually and encrypts them in MySQL. Incomplete uploads expire after 30 minutes. Registration creates the account and its **Pending** request in one transaction. A repeated email gets the same acknowledgement and never overwrites an existing account. Use **Log in** to check the decision with the original credentials.
+5. Only an active **Verified** employer receives a portal session. A pending employer sees the 48-hour review estimate after entering valid credentials. A rejected employer or one asked for corrections can read the admin's reason, correct the contact information and resubmit the complete set using the same account. That permission expires after 15 minutes. Enter the credentials again to resume. Legacy accounts without a request and expired requests follow this same restricted flow. A suspended account has no access.
+6. Once approved, sign in with the original email and password. **My profile → Change password** requires the current password, new password and confirmation. A successful change revokes all employer sessions. The employer must sign in again.
+
+### Manual review and privacy
+
+- Open **Admin → Verification Requests**. Check the registration date, contact, address and company details. Download and review every proof in an isolated viewer. Check the declaration before approving. For a rejection or correction request, give a specific reason without sensitive numbers. A correction may request additional proof. The employer sees the reason after entering valid credentials. No email service is involved.
+- **Use synthetic documents for demos.** Never submit an unmasked Aadhaar. Only the final four digits may be visible. The backend rejects visible 12-digit patterns in extractable PDF text. Images and scanned pages still require manual checks. Reject and purge any unmasked submission immediately. Masking and a visual comparison alone cannot establish Aadhaar validity. Offer a non-Aadhaar alternative. Before accepting real Aadhaar documents, confirm the applicable [UIDAI offline verification requirements](https://uidai.gov.in/images/DosandDon_ts_for_Offline_Verification_Seeking_entities.pdf) and [regulations](https://uidai.gov.in/images/The_Aadhaar_Authentication_and_Offline_Verifications_Regulations_2021-_Clean_copy-30122025.pdf#page=17), including eligibility, consent, signature verification and retention. The admin must verify the secure QR signature separately for Aadhaar. The app does not verify IDs automatically. Obtain a privacy and legal review before collecting real documents.
+- Only the admin can retrieve submitted files through the protected API while a request is pending. Approval, rejection, a correction request, withdrawal or expiry deletes the server copies and alternative explanation. Pending requests expire after 30 days. Access stops at expiry, and the backend cleans up expired files every minute while running. Reviewers must delete downloaded copies and apply a retention policy to backups. Files and verification data stay out of Gemini.
+- **Verified** employers can publish directly, review applications and screen resumes. Changes to reviewed identity or business details sign the employer out, hide vacancies and require fresh approval. The badge records manual review and gives no guarantee about individual jobs.
+- **Suspended** users must sign in again after restoration. The prior verification state is preserved unless a pending request expires. Suspension hides vacancies. Admin removal keeps application history and prevents the employer reopening that job.
 - Students can report a vacancy or its employer from the listing and detail screens. Complaints start as **Pending**. Admins review them, act on the vacancy or account as appropriate and change the complaint to **Resolved** or **Dismissed**. Changing a complaint status alone does not suspend an account.
-- Decision metadata, rejection reasons and audit records remain after proof deletion. `admin_audit_logs` records actions, timestamps, actor and target IDs, including proof access, decisions, suspensions, restoration, removal and report handling. One shared account cannot identify which team member acted.
+- Decision metadata, rejection and correction reasons and audit records remain after proof deletion. `admin_audit_logs` records actions, timestamps, actor and target IDs, including proof access, decisions, password changes, suspensions, restoration, removal and report handling. One shared account cannot identify which team member acted.
 
 ## Demonstration workflow
 
 Use three separate browser profiles for the employer, admin and student. Tabs in the same profile share session cookies.
 
-1. Register an **Employer**, complete **My profile** and submit two synthetic documents under **Verification**. In **Admin → Verification Requests**, open each document and approve the request. Return to the employer and refresh the status.
+1. Register an **Employer** using three synthetic documents. Check the pending message through **Log in**. In **Admin → Verification Requests**, review the files and request a correction. Resubmit as the employer and approve as the admin. Sign in with the original employer credentials and test **My profile → Change password**.
 2. Publish a vacancy with specific comma-separated skills, such as Java, SQL and Git. Register a **Student** with a different email and find the vacancy. Check the verified badge.
 3. Open **Resume analysis**, select the vacancy and a text-based PDF, then choose **Generate analysis**. Try **External description** to compare a different role. A guest can also analyze one PDF.
 4. Choose **Submit application** while signed in. **My applications** shows the current status. Replacing or removing a saved CV preserves the version already submitted.
@@ -283,7 +296,7 @@ Use a private staging environment and synthetic data first. The hosted services 
 3. Set `DB_URL`, `DB_USER`, `DB_PASSWORD`, `ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH` and `VERIFICATION_KEY` in the backend's secret settings. Keep `SECURE_COOKIES=true` and `MYSQL_RESUMES=true`. Add `GEMINI_API_KEY` only if using the optional guidance service. Keep a single backend instance for the current in-memory security and analysis state.
 4. New resumes in this configuration are encrypted in MySQL. [Render's local filesystem is ephemeral by default](https://render.com/docs/disks). Existing V06 files in `RESUME_DIR` are **not copied automatically**. Preserve the original private folder and arrange durable private storage or a tested migration of those files before moving existing data. Ensure `RESUME_DIR` is writable for temporary work.
 5. In `vercel.json`, replace `replace-with-render-host.invalid` with your actual Render hostname, keeping `/api/:path*` in the destination. Import the project root into Vercel as Vite. Use `npm ci`, `npm run build` and output `dist`. No backend secrets belong in Vercel's frontend environment. The [external rewrite](https://vercel.com/docs/routing/rewrites) keeps browser requests on the frontend origin.
-6. Check HTTPS, the proxied `/api/jobs`, sticky login after refresh, logout, uploads at the allowed sizes, document deletion, student reporting and suspension on staging. Verify backup recovery, private download permissions, provider request limits and data retention before using real documents. Keep the project local until these checks pass.
+6. Use the same origin for all proof uploads and final submission so the browser keeps the CSRF cookie. Verify that the proxy supports each 4 MB multipart transfer and that private API responses are never cached. Check HTTPS, the proxied `/api/jobs`, sticky login after refresh, logout, uploads at the allowed sizes, document deletion, student reporting and suspension on staging. Verify backup recovery, private download permissions, provider request limits and data retention before using real documents. Keep the project local until these checks pass.
 
 ## Troubleshooting
 
@@ -300,8 +313,8 @@ Use a private staging environment and synthetic data first. The hosted services 
 | Cannot sign in | Check the selected role, email and cookies. Allow a minute after repeated attempts. Use separate browser profiles for different accounts. |
 | Upload or parsing rejected | Check size, format, page count, encryption and selectable text. Export a fresh PDF and retry. An inaccessible saved file can also indicate a changed `RESUME_DIR`. |
 | Admin cannot sign in | Use `#/admin`, verify the email and complete BCrypt hash in the backend settings, then restart Spring. Keep the original storage key. |
-| V07 migration denied | Back up the database, run `v07.sql` once with an account that has ALTER privileges, then restart. |
-| Employer cannot publish | Check verification status and refresh after approval. A changed company or identity needs a new review. |
+| V07 migration denied | Back up the database, run `v07.sql` and then `employer-registration.sql` with an account that has ALTER privileges, then restart. |
+| Employer cannot publish | Use the original credentials to check the decision. Sign in again after approval. A changed company or identity needs a new review. |
 | Proof storage unavailable | Check the original `VERIFICATION_KEY` and restart the backend. Files are intentionally unavailable after review or expiry. |
 | Gemini unavailable | Verify the backend environment, restart Spring, run a new match with recognizable requirements and review the provider quota. The app still supports screening and applications. |
 

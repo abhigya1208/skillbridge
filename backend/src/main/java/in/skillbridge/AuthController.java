@@ -116,8 +116,9 @@ class AuthController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Transactional
     void changePassword(java.security.Principal user,@Valid @RequestBody PasswordChange form,HttpServletRequest request,HttpServletResponse response) {
-        limit(request);
         String id=user.getName();
+        if (attempts.merge("password:"+id,1,Integer::sum)>5)
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"Please wait a minute before changing your password again.");
         var rows=db.queryForList("""
             SELECT u.password_hash FROM users u JOIN employer_profiles e ON e.user_id=u.id
             WHERE u.id=? AND u.suspended=FALSE AND e.verification_status='VERIFIED' FOR UPDATE
